@@ -1,0 +1,7 @@
+{
+  "name": "golf-course-skills",
+  "version": "0.1.0",
+  "description": "Turn a real golf course into engine-neutral data, and its clubhouse into a 3D model, from public sources",
+  "license": "MIT",
+  "keywords": ["golf", "gis", "lidar", "terrain", "game-dev"]
+}

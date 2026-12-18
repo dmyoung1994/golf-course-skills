@@ -1,0 +1,64 @@
+# Choosing sources
+
+## In the United States
+
+Everything needed is public and the scripts find it: NAIP aerials, USGS 1 m
+elevation, USGS 3DEP lidar.
+
+- **Elevation and lidar need not match.** Use the newest elevation that covers the
+  course, and the newest lidar that does. Tree heights are measured above the
+  lidar's own ground, so an older cloud does no harm; note both dates. `--list` shows what covers the course. A catalogue box can cover a course
+  its survey misses; `get-lidar.py` uses the true footprint and stops if there are
+  no ground returns.
+- **Flight dates** are in the survey's metadata page, not its name (which carries
+  the project year) and not the publication date. Look them up and pass them as
+  `--collected`; they decide what you can trust.
+- USGS heights are metres above NAVD88: `--vertical EPSG:5703` in the lower 48
+  states.
+
+## Choosing aerials
+
+List every flight, then pick by what each one shows, not only by date.
+
+| You need | Look for |
+|---|---|
+| Sand | dry, uncovered, sun fairly high. In a closure photograph sand is dark or the same green as the turf; the script skips a date when sand is hardly brighter than turf |
+| Standing trees | the newest leaf-on date. Leaf-off hides broadleaf trees and would drop them as felled |
+| Mown edges | growing season, so fairway and rough differ |
+
+A flight may cover part of the course: `--allow-gaps` keeps it, and the next
+image in the list fills in. State tiles overlap, so the neighbouring state's
+flight may cover the rest.
+
+## Elsewhere
+
+OpenStreetMap covers the world, so steps 1 and 3 work anywhere the course is
+mapped in detail. Elevation, imagery and lidar come from national agencies. Places
+to start (check the licence and the date each time):
+
+| Country | Start with |
+|---|---|
+| England, Wales, Scotland | Environment Agency, Natural Resources Wales and Scottish Remote Sensing Portal lidar |
+| Ireland | Geological Survey Ireland lidar |
+| Canada | CanElevation / HRDEM |
+| Australia | ELVIS (Geoscience Australia) |
+| New Zealand | LINZ Data Service |
+| Netherlands, France, Spain | AHN; IGN LiDAR HD; CNIG PNOA |
+
+Then:
+
+- **Elevation:** `get-elevation.py --source FILE.tif`. It must be a terrain model
+  (DTM). A surface model (DSM) has trees and roofs in the ground.
+- **Imagery:** `get-imagery.py --file ORTHO.tif --date ... --source ... --licence ...`.
+  Commercial web map tiles are not a source: their terms forbid tracing.
+- **Lidar:** `get-lidar.py --files "TILES/*.laz"`. Needs ground classified as 2.
+- No near-infrared band is fine: sand is then told from turf by greenness.
+
+No public lidar at all? Skip steps 6 and 7's measurements and say so. Do not
+scatter trees to make it look finished.
+
+## When the map is thin
+
+`get-map.py` prints what is mapped. If greens or bunkers are missing, the fix that
+lasts is to add them to OpenStreetMap, following its rules on permitted sources,
+and fetch again. Never copy outlines from another company's course map.

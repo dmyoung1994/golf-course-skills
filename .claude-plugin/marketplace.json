@@ -1,0 +1,5 @@
+{
+  "name": "golf-course-skills",
+  "owner": {"name": "golf-course-skills contributors"},
+  "plugins": [{"name": "golf-course-skills", "source": "./", "description": "Real golf courses as data for any engine"}]
+}

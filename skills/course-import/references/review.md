@@ -1,0 +1,52 @@
+# What to look for
+
+Numbers catch broken data. These are the mistakes that pass the numbers.
+
+## Whole course (`review/course.png`)
+
+- All outlines shifted the same way: wrong CRS or a badly registered image, not a
+  bad map. Stop and fix it.
+- A hole ending at the wrong green, or crossing another: wrong routes chosen.
+- A practice green, short course or neighbour's hole with a hole number.
+
+## Each hole (`draw-course.py --hole N --trees`)
+
+- **Tees:** every pad in the photograph has an outline, and the back one is first.
+  New back tees are often missing from the map.
+- **Green:** the outline holds the smooth putting surface only, not its collar or
+  the approach.
+- **Bunkers:** count them in the photograph. A missing one matters more than a
+  slightly wrong edge. On courses rebuilt recently, trust the newer photograph.
+- **Fairways:** narrow necks survive, and edges touch greens and bunkers where they
+  do on the ground. A seam between two mapped pieces is normal.
+- **Water:** outline on the waterline. `sloping` in the check means a creek or a
+  chain of ponds mapped as one shape: draw it as running water or cut it into level
+  steps.
+
+## Bunkers (`review/bunkers-N.png`)
+
+Blue is the map, yellow an accepted trace, red a rejected one, pink sand that is not in
+the map. A pink bunker close to a blue one with no sand usually means it was moved:
+`--add` the new one and drop the old with `build-course.py --skip-features`.
+
+| You see | Do |
+|---|---|
+| Yellow bites in where a tree or shadow lies | `--keep-mapped ID` |
+| Red follows the sand well, blue does not | the map is out of date; try `--min-overlap 0.7`, then check the others again |
+| `check-course.py` says the newest photograph has no sand | look at it: filled in (`build-course.py --skip-features ID`) or shaded (leave it) |
+| Red is a fragment | shaded in that photograph: add another date to `--images` |
+| Every trace slightly too big or small | set the brightness, `--sand NAME=VALUE` |
+| Islands of grass missing | below 3 m2, or the photograph is too coarse |
+
+## Trees (`review/trees-NAME.png`)
+
+- Red over clear canopy: `--canopy-below` is too low. Green over turf, straw or a
+  car park: too high. Dark mowing stripes can pass for canopy; a photograph from
+  another date often settles it.
+- Do not raise or lower it to clear an error elsewhere: the right value is the one
+  that looks right over the whole course.
+- A felled tree standing in a neighbour's shadow stays. That is expected; note it
+  after a known storm or clearance.
+- Trees planted since the lidar are missing. List any that matter in the notes.
+- Positions are the highest point of the crown, within about 2-3 m of the trunk.
+- Touching crowns can merge in dense woodland, so counts there run low.
