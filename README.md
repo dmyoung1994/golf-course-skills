@@ -60,6 +60,13 @@ hole's plan into metres, works out where the tee view was "taken" from, draws th
 from the same spot, and says what is off and by how much: "raise the tee 9 m", "move the bunker
 left 6 m". The agent corrects and looks again until they agree.
 
+![Left, AI concept art for three holes. Right, the same holes in a game engine](docs/concept-to-engine.jpg)
+
+*Left: AI concept art. Right: the course in our own game engine, built from the same art with the scripts
+this skill grew out of, and seen from roughly the same spots. The skill gives you the course data; the grass, rocks, water and
+light come from your engine. The pictures and the data the skill makes from them are in
+[examples/pacific-headlands](examples/pacific-headlands/README.md).*
+
 It asks for pictures rather than laying a course out from words, because language models are poor at
 imagining golf holes and good at measuring them. The skill includes
 [prompts](skills/concept-to-course/references/asking-for-pictures.md) for pictures that can be measured.
@@ -97,5 +104,6 @@ same licence. USGS and USDA data are public domain. `SOURCES.md` in each export 
 
 Course and club names belong to their owners. This project is not connected with
 Augusta National or any other club. If you publish a game, check what you may call a
-course. The pictures above are drawn from USDA NAIP aerials (public domain) and map data
-© OpenStreetMap contributors.
+course. The Augusta pictures are drawn from USDA NAIP aerials (public domain) and map data
+© OpenStreetMap contributors. The Pacific Headlands art is
+AI-generated, for a course that does not exist.

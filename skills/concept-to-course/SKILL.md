@@ -19,6 +19,8 @@ You write two files in the work folder, and scripts do the rest:
 uses the [course-import](../course-import/SKILL.md) skill's scripts, so keep the two folders side
 by side. `WORK` is a new folder; put the images in `WORK/pictures`.
 
+Worked example, with its pictures: `examples/pacific-headlands` in the repository.
+
 ## 1. Get pictures worth building from
 
 A course needs, for each hole, a **plan view** (gives outlines, routing, bunker count and shape)

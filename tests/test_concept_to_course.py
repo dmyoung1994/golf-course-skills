@@ -5,6 +5,7 @@ tracing and matching can be compared with the truth.
 """
 import json
 import math
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -130,6 +131,14 @@ class Concept(unittest.TestCase):
         self.assertLess(np.hypot(*(bend - [200, 40])), .5)
         self.assertLess(abs(green[1]), .5)                # still due east of the tee
         self.assertAlmostEqual(np.hypot(*(bend - tee)) + np.hypot(*(green - bend)), 350, delta=1)
+
+    def test_example_still_matches_its_pictures(self):
+        w = Path(self.temp.name) / 'example'
+        shutil.copytree(ROOT / 'examples/pacific-headlands', w)
+        for step in ('make-land', 'build-design', 'match-view'):
+            run(step, '--work', w)
+        for n, view in json.loads((w / 'match.json').read_text()).items():
+            self.assertLess(np.median([p['pixelsOff'] for p in view['points']]) / 1448, .04, f'view {n}')
 
     def ground(self):
         sys.path.insert(0, str(IMPORT))
