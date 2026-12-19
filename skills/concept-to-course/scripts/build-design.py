@@ -445,6 +445,10 @@ if D.get('cartPaths', True):
             if s.intersects(area):
                 cost = np.maximum(cost, np.where(contains_xy(s, GX, GZ), 9, 0))
         ground_h = ndimage.map_coordinates(H, [(GZ - Z0) / cell, (GX - X0) / cell], order=1, mode='nearest')
+        if not SHORE.is_empty:                            # carts stay on the land they start from; an island green has no path
+            dry = ~contains_xy(SHORE.buffer(-5), GX, GZ)
+            cost = np.where(dry, cost, 400)
+            ashore = ndimage.label(dry)[0]
         rows, cols = GX.shape
         idx = np.arange(rows * cols).reshape(rows, cols)
         I, J, V = [], [], []
@@ -461,6 +465,9 @@ if D.get('cartPaths', True):
         hand = {'left': -1, 'right': 1}.get(hand, hand)
         half = 26 if h.get('par', 4) > 3 else 20
         stops = [line.at(-4, 9 * 1)] + [line.at(p, hand * half) for p in (np.arange(150, line.length - 60, 130) if h.get('par', 4) > 3 else [])] + [line.at(line.length, hand * (h['_green'].length / 6.28 + 12)), end]
+        if not SHORE.is_empty:
+            home = ashore.ravel()[cellof(stops[0])]
+            stops = [p for p in stops if home and ashore.ravel()[cellof(p)] == home]
         way = []
         for p, r in zip(stops, stops[1:]):
             _, back = dijkstra(graph, indices=cellof(p), return_predecessors=True)

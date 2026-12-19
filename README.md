@@ -62,8 +62,8 @@ left 6 m". The agent corrects and looks again until they agree.
 
 ![Left, AI concept art for three holes. Right, the same holes in a game engine](docs/concept-to-engine.jpg)
 
-*Left: AI concept art. Right: the skill's own output for it, loaded into our game engine and seen through the
-camera the skill worked out for each picture (shown a little wider). Holes, greens, bunkers, water, ground, trees and paths come
+*Left: AI concept art. Right: the skill's own output for it, loaded into our game engine and seen from the
+tees, with a wider lens and for holes 1 and 2 a slightly higher camera. Holes, greens, bunkers, shoreline, ground, trees and paths come
 from the data; the grass, rocks, scrub, sea and light come from the engine. The pictures and the design are in
 [examples/pacific-headlands](examples/pacific-headlands/README.md).*
 

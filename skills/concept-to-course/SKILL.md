@@ -96,6 +96,12 @@ out the camera, draws the course from it beside the picture, and lists what is o
    shoreline, the fairway's bend, bunkers, tree masses, gaps. Fix the biggest difference, rebuild,
    look again. Stop when what differs is something the ground cannot hold or a thing you can name.
 
+**What fills the picture must show from the tee.** The points can all land and the hole still miss: if a
+third of the art is sea and the preview shows grass, the sea is in the data but behind a shelf of land.
+Bring the shoreline in to 10 or 15 m from the tee (`coast.sea`), step forward tees down, and lower any
+ground between the tee and the water (`spots`). Look once more through a 55 degree lens if the solved one is long:
+a long lens looks straight over water at the foot of a cliff.
+
 Image models squeeze distance: a 410 yard hole is often drawn as if it were 150. The script reports
 by how much. **Keep the yardage**, match directions, order and proportions, and accept that the
 tee in front of the camera will not line up. Place trees near the camera by hand.
