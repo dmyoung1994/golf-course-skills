@@ -19,7 +19,9 @@ heights up. That is the ground plane of a y-up, right-handed world (three.js,
 glTF, Godot). Heights are true elevations above `frame.verticalCrs`, so subtract
 `elevation.heightmap.minM`, or any level you like, before building a scene.
 
-`easting = originEasting + x`, `northing = originNorthing - z` in `frame.crs`.
+`easting = originEasting + x`, `northing = originNorthing - z` in `frame.crs`. A course from
+a picture may be nowhere on Earth: then `crs` is `null`, and the layers are in metres,
+x east and y north.
 
 | Engine | Position (metres) |
 |---|---|
@@ -42,6 +44,8 @@ glTF, Godot). Heights are true elevations above `frame.verticalCrs`, so subtract
 | `elevation`, `surfaces` | the raster files and how to decode them |
 | `surroundings` | distant land, if fetched |
 | `sources` | what came from where, with date and licence |
+| `kind` | `designed` for a course made by concept-to-course; absent for a real one |
+| `carved` | kinds whose depth is already cut into the elevation, so do not carve them again |
 | `openQuestions` | what is known to be missing or unproven |
 
 A hole: `number`, `name`, `par`, `strokeIndex`, `lengthM`, `route` (points
@@ -67,6 +71,10 @@ between runs, and a `status` saying how its shape was established.
 | `bridges` | area | |
 | `woods`, `flowerBeds`, `sand`, `drivingRange` | area | |
 | `forestFloor` | area | `cover`: beds under the trees, derived from the crowns |
+| `rocks` | area | designed courses: `hole`, `heightM`. Their bulk is in the ground; dress them with rock models |
+
+A designed course also has `pins` (more hole locations) and `pinnableShare` on greens, `kind`
+and `why` on bunkers, `surfaceM` on streams, and `species` on trees.
 
 `hole` is `null` for practice ground and for another course on the same property.
 A `null` value always has a status beside it saying why it is unknown.
@@ -102,7 +110,8 @@ up axis, then move to `centre` `[x, z]` at height `datumM`.
 ## Loading it in an engine
 
 1. Build the ground from the heightmap over `bounds`. The survey shows the bunkers'
-   broad hollows but not their lips: carve `depthM` where it is given.
+   broad hollows but not their lips: carve `depthM` where it is given, unless the kind is
+   listed in `carved`.
 2. Paint by `surfaces.png`, or cut the outlines into the mesh for crisp edges.
 3. Lay water flat at `surfaceM`. The survey records the water's surface, not its bed.
 4. Place trees at `groundM`, scaled to `heightM` and `crownRadiusM`.

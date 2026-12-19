@@ -22,6 +22,7 @@ work = Work(a.work)
 c = work.course
 F, holes = c['features'], c['holes']
 errors, questions = [], []
+AREAS = [*AREAS, *(['rocks'] if F.get('rocks') else [])]
 b = c['bounds']
 bounds = box(b['minX'], b['minZ'], b['maxX'], b['maxZ'])
 by = {f['id']: f for k in AREAS for f in F[k]}
@@ -60,7 +61,7 @@ if a.card:
             mine = h['lengthM'] / .9144
             if abs(mine - card['yards'][k]) > max(20, .06 * card['yards'][k]):
                 questions.append(f"hole {h['number']}: {mine:.0f} yd, card says {card['yards'][k]}")
-else:
+elif c.get('kind') != 'designed':
     questions.append('pars and lengths not compared with a scorecard (--card)')
 mown = unary_union([polygon_of(f) for k in ('tees', 'greens') for f in F[k]])
 on = [t['id'] for t in c['trees'] if mown.contains(Point(t['x'], t['z']))]
@@ -78,7 +79,7 @@ if stray:
     questions.append(f'{stray} trees stand well inside a fairway: felled trees kept on dark turf, or real ones. Look at them')
 if not c['trees']:
     questions.append('no trees')
-elif not c['sources']['trees'].get('checkedAgainst'):
+elif c.get('kind') != 'designed' and not c['sources']['trees'].get('checkedAgainst'):
     questions.append('trees not checked against a newer aerial; felled ones may remain')
 untraced = [f['id'] for f in F['bunkers'] if f['status'].startswith('mapped')]
 if untraced:

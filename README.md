@@ -1,7 +1,7 @@
 # golf-course-skills
 
-Two skills for AI coding agents that turn a **real golf course into data any engine
-can use**, starting from its name.
+Skills for AI coding agents that turn a golf course into **data any engine can use**:
+a real course from its name, or an invented one from a picture.
 
 ![Augusta National drawn from the exported files alone: fairways, greens, bunkers, water, woods, paths and buildings over the measured ground](docs/augusta-preview.jpg)
 
@@ -10,6 +10,7 @@ can use**, starting from its name.
 | Skill | You say | You get |
 |---|---|---|
 | [course-import](skills/course-import/SKILL.md) | "Get me Augusta National as data for my engine" | holes, tees, greens with pins, fairways, bunkers traced to the sand, water levels, streams, cart paths, bridges, roads, every tree with its height and crown, buildings with heights, and bare-earth ground |
+| [concept-to-course](skills/concept-to-course/SKILL.md) | "Build the course in this AI concept art" | the same data for a course that exists only in a picture: outlines traced from its plans, ground shaped to its views, coast, water, rocks and trees, checked from the picture's own camera |
 | [clubhouse-builder](skills/clubhouse-builder/SKILL.md) | "Now model the clubhouse" | a GLB measured against lidar, with the evidence for every part |
 
 There is no renderer here and no dependency on an engine. Unity, Unreal, Godot,
@@ -51,6 +52,20 @@ It will not tell you what public sources cannot: bunker and water depths, specie
 turf types and fine green contours. Those fields stay empty, with the reason, until
 someone adds them with evidence.
 
+## From a picture
+
+Have an image model draw the course, then hand the pictures to an agent with
+concept-to-course. The image brings the imagination; the skill measures it. It traces each
+hole's plan into metres, works out where the tee view was "taken" from, draws the built course
+from the same spot, and says what is off and by how much: "raise the tee 9 m", "move the bunker
+left 6 m". The agent corrects and looks again until they agree.
+
+It asks for pictures rather than laying a course out from words, because language models are poor at
+imagining golf holes and good at measuring them. The skill includes
+[prompts](skills/concept-to-course/references/asking-for-pictures.md) for pictures that can be measured.
+What it cannot take from a picture: overhangs and sea arches, and true distances, which image
+models squeeze; it keeps the stated yardage instead.
+
 ## Install
 
 Python 3.11 or newer:
@@ -75,7 +90,7 @@ python -m unittest discover tests
 
 ## Licences
 
-The code is [MIT](LICENSE). **The data you make is not**: outlines from OpenStreetMap
+The code is [MIT](LICENSE). **The data you make from a real course is not**: outlines from OpenStreetMap
 are under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/), which asks you to
 credit "OpenStreetMap contributors" and to share databases derived from it under the
 same licence. USGS and USDA data are public domain. `SOURCES.md` in each export lists them.

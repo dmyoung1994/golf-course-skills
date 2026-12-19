@@ -3,7 +3,8 @@
   export-course.py --work WORK --out DIR [--notes NOTES.md] [--surface-m 0.5]
 
   course.json          everything in one file: holes, features, trees, buildings, sources
-  layers/*.geojson     the same features in longitude/latitude, for GIS and web maps
+  layers/*.geojson     the same features in longitude/latitude, for GIS and web maps (an invented
+                       course with no place on Earth: metres, x east and y north)
   elevation.tif        bare-earth heights, float metres, georeferenced
   heightmap.png        the same heights as 16 bits over the course, with its scale in course.json
   surfaces.png         one byte per cell saying which surface is on top; legend in course.json
@@ -39,11 +40,14 @@ out = Path(a.out)
 (out / 'layers').mkdir(parents=True, exist_ok=True)
 F, frame, b = c['features'], c['frame'], c['bounds']
 E0, N0 = frame['originEasting'], frame['originNorthing']
-back = Transformer.from_crs(frame['crs'], 'EPSG:4326', always_xy=True)
+back = Transformer.from_crs(frame['crs'], 'EPSG:4326', always_xy=True) if frame['crs'] else None    # a designed course may be nowhere on Earth
+AREAS = [*AREAS, *(['rocks'] if F.get('rocks') else [])]
 
 
 def lonlat(points):
     q = np.array([p[:2] for p in points], float)
+    if back is None:                                      # plain metres: x east, y north
+        return [[round(float(x), 3), round(float(-z), 3)] for x, z in q]
     lon, lat = back.transform(E0 + q[:, 0], N0 - q[:, 1])
     return [[round(float(x), 8), round(float(y), 8)] for x, y in zip(lon, lat)]
 
@@ -87,6 +91,8 @@ heights = terrain.at(gx, gz)
 low, high = float(heights.min()), float(heights.max())
 cv2.imwrite(str(out / 'heightmap.png'), np.round((heights - low) / max(high - low, 1e-6) * 65535).astype(np.uint16))
 LEGEND = {0: 'other ground', 1: 'woods', 2: 'forestFloor', 3: 'rough', 4: 'drivingRange', 5: 'fairways', 6: 'flowerBeds', 7: 'sand', 8: 'water', 9: 'roads', 10: 'cartPaths', 11: 'tees', 12: 'greens', 13: 'bunkers', 14: 'bridges', 15: 'buildings'}
+if F.get('rocks'):
+    LEGEND = {0: LEGEND[0], 16: 'rocks', **LEGEND}
 q = a.surface_m
 size = (int(round(deep / q)), int(round(wide / q)))
 surface = np.zeros(size, np.uint8)
@@ -101,7 +107,7 @@ for f in F['streams']:
     cv2.polylines(surface, [to_px(f['line'])], False, 8, max(1, round(f['widthM'] / q)), shift=4)
 cv2.imwrite(str(out / 'surfaces.png'), surface)
 PAINT = ((140, 165, 120), (70, 100, 62), (150, 112, 82), (120, 150, 90), (150, 185, 120), (135, 180, 95), (210, 120, 170), (225, 210, 170), (70, 125, 160), (120, 120, 122),
-         (205, 200, 190), (165, 205, 120), (185, 225, 140), (240, 232, 212), (150, 120, 90), (175, 85, 70))
+         (205, 200, 190), (165, 205, 120), (185, 225, 140), (240, 232, 212), (150, 120, 90), (175, 85, 70), (128, 118, 108))
 relief = cv2.GaussianBlur(cv2.resize(heights, size[::-1], interpolation=cv2.INTER_CUBIC), (0, 0), 1 / q)
 down, across = np.gradient(relief, q)
 view = np.array(PAINT, np.uint8)[surface][..., ::-1] * np.clip(.95 + 1.15 * (across + down), .55, 1.35)[..., None]
@@ -154,7 +160,8 @@ for item in [*(f for k in (*AREAS, *LINES) for f in F[k]), *c['buildings'], *c['
     facts += [(f"{'hole ' + str(item['number']) if 'number' in item else item['id']} {k}", f'{item[k]} ({n["confidence"]})', n['evidence']) for k, n in item.get('details', {}).items()]
 if facts:
     lines += ['', '## From photographs and club sources', '', '| What | Value | Evidence |', '|---|---|---|'] + [f'| {x} | {y} | {z} |' for x, y, z in facts]
-lines += ['', 'Map-derived outlines are (c) OpenStreetMap contributors, under the Open Database Licence (ODbL) 1.0:', 'credit them, and share databases made from this one under the same licence.']
+if any('ODbL' in text(x.get('licence')) or 'OpenStreetMap' in text(x['source']) for x in c['sources'].values()):
+    lines += ['', 'Map-derived outlines are (c) OpenStreetMap contributors, under the Open Database Licence (ODbL) 1.0:', 'credit them, and share databases made from this one under the same licence.']
 if clean.get('openQuestions'):
     lines += ['', '## Not established', ''] + [f'- {x}' for x in clean['openQuestions']]
 if a.notes:

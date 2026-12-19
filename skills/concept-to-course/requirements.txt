@@ -1,0 +1,11 @@
+# Python 3.11 or newer
+numpy>=2.0
+scipy>=1.14
+shapely>=2.0
+pyproj>=3.6
+rasterio>=1.4
+opencv-python-headless>=4.10
+pillow>=10
+laspy>=2.5
+lazrs>=0.6
+certifi
