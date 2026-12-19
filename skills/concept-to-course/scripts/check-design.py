@@ -66,6 +66,9 @@ for h in holes:
         say(f"{h['lengthM']:.0f} m is unusual for a par {par}")
     fair = [polygon_of(f) for f in F['fairways'] if f['hole'] == n]
     short = unary_union(fair) if fair else None
+    for f in tees:
+        if wet is not None and polygon_of(f).distance(wet) < 3:
+            say(f"{f['name']} tee stands at the water's edge", problems)
     # Water: a forced carry must be within reach from that tee.
     for k, (s, f) in enumerate(zip(at, tees)):
         who = PLAYERS[min(k, len(PLAYERS) - 1)]

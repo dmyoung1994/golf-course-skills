@@ -8,6 +8,9 @@ scripts write `holes`, parts of `land` and `water`; you write the rest. Edit any
 right of it (negative is left). Outlines are lists of `[along, side]`. On a green, `along` counts from
 its centre.
 
+`roughM` (14) is the width of mown rough round the fairways, greens and tees. Where the art runs meadow
+right up to the fairway, use 4 to 6.
+
 ## land
 
 ```json

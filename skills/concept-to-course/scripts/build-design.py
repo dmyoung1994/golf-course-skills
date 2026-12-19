@@ -132,11 +132,18 @@ for h in HOLES:
         traced = 'outline' in t
         side = t.get('side', 0 if k == 0 else (6 if k % 2 else -6) * (along < 60 or n % 2 * 2 - 1))
         size = t.get('size', [11, 8])
-        aim = line.at(min(240, line.length), 0) - line.at(along, side)
-        d = line.heading(along)
-        angle = math.degrees(math.atan2(d[0] * aim[1] - d[1] * aim[0], d @ aim))
-        spot = line.place(oval(size, 'square', 0), along, side, angle)
-        shape = placed(h, t) if traced else polygon(spot)
+        def pad(along):
+            aim = line.at(min(240, line.length), 0) - line.at(along, side)
+            d = line.heading(along)
+            return polygon(line.place(oval(size, 'square', 0), along, side, math.degrees(math.atan2(d[0] * aim[1] - d[1] * aim[0], d @ aim))))
+        shape = placed(h, t) if traced else pad(along)
+        if 'of' in t and k and shape.intersects(SHORE):   # a tee nobody placed moves back from the sea, or is left out
+            others = unary_union([q.buffer(2) for q, _ in h['_tees']])
+            along = next((q for q in np.arange(along, 0, -2.0) if not pad(q).intersects(SHORE) and not pad(q).intersects(others)), None)
+            if along is None:
+                warnings.append(f'hole {n}: no dry ground for a {t["name"]} tee, so it has none')
+                continue
+            shape = pad(along)
         rest = LineString([line.at(q) for q in np.arange(max(0, along), line.length, 4)] + [line.at(line.length)]).length if along < line.length - 8 else 0
         add('tees', f'hole-{n}-tee-{t.get("name", k + 1)}', shape, hole=n, name=t.get('name'), toGreenM=round(rest + abs(min(0, along)), 1))
         h['_tees'].append((shape, t))

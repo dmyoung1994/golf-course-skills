@@ -26,5 +26,6 @@ its tee view shows cliff (the plan was followed), and the lagoon on hole 3 is on
 
 On the last run, marked points landed a typical 3.5%, 0.4% and 1.1% of the picture's width from where the art puts them
 (holes 1, 2 and 3). Hole 1 is the loosest because of that disagreement. `match-view.py` draws
-plain shapes on purpose: it is for checking positions, not for looks. The engine pictures in the main README show an
-earlier build from the same art, so its bunkers and trees differ from this data.
+plain shapes on purpose: it is for checking positions, not for looks. The engine pictures in the main README
+are this data, loaded into a game engine. That engine moved seven of the fifteen trees 4 to 11 m, to keep
+their crowns clear of tees, greens and fairways.

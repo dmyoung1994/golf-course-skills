@@ -62,9 +62,9 @@ left 6 m". The agent corrects and looks again until they agree.
 
 ![Left, AI concept art for three holes. Right, the same holes in a game engine](docs/concept-to-engine.jpg)
 
-*Left: AI concept art. Right: the course in our own game engine, built from the same art with the scripts
-this skill grew out of, and seen from roughly the same spots. The skill gives you the course data; the grass, rocks, water and
-light come from your engine. The pictures and the data the skill makes from them are in
+*Left: AI concept art. Right: the skill's own output for it, loaded into our game engine and seen through the
+camera the skill worked out for each picture (shown a little wider). Holes, greens, bunkers, water, ground, trees and paths come
+from the data; the grass, rocks, scrub, sea and light come from the engine. The pictures and the design are in
 [examples/pacific-headlands](examples/pacific-headlands/README.md).*
 
 It asks for pictures rather than laying a course out from words, because language models are poor at
