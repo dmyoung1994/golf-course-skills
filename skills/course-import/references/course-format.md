@@ -40,7 +40,7 @@ x east and y north.
 | `walks` | green-to-next-tee lines, straight, for cameras or carts |
 | `features` | lists by kind, see [Features](#features) |
 | `trees`, `buildings`, `models` | see [below](#trees-buildings-models) |
-| `environment` | turf, species, sand, climate: `{value, evidence, confidence}` each. Absent if step 9 was skipped |
+| `environment` | turf, species, sand, climate, and for a designed coast `sea` (`windMps`, `waveHeightM`), `sun`, `skyline` and `cameras`, where each picture was taken from: `{value, evidence, confidence}` each. Absent if step 9 was skipped |
 | `elevation`, `surfaces` | the raster files and how to decode them |
 | `surroundings` | distant land, if fetched |
 | `sources` | what came from where, with date and licence |
@@ -72,6 +72,8 @@ between runs, and a `status` saying how its shape was established.
 | `woods`, `flowerBeds`, `sand`, `drivingRange` | area | |
 | `forestFloor` | area | `cover`: beds under the trees, derived from the crowns |
 | `rocks` | area | designed courses: `hole`, `heightM`. Their bulk is in the ground; dress them with rock models |
+| `cliffs` | area | designed courses: steep bare rock. `heightM` from foot to top, `facesDeg` the bearing it looks toward |
+| `scrub` | area | designed courses: drifts of low shrubs, `heightM`, `species` |
 
 A designed course also has `pins` (more hole locations) and `pinnableShare` on greens, `kind`
 and `why` on bunkers, `surfaceM` on streams, and `species` on trees.
@@ -98,6 +100,8 @@ up axis, then move to `centre` `[x, z]` at height `datumM`.
 
 - `elevation.tif`: 32-bit float metres, georeferenced, the source survey's own
   samples when `elevation.exactSourceSamples` is true.
+- `terrain.raw`, with `--raw 2049`: the same ground as the square grid game terrains
+  import. `elevation.raw` gives its size, position and settings for Unity.
 - `heightmap.png`: 16-bit, covering `bounds`. `metres = minM + value / 65535 *
   (maxM - minM)`. Row 0 is north, column 0 west, values at cell centres. It is not a
   power of two in size: resample it if your engine needs that.

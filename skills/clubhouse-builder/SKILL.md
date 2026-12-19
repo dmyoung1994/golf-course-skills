@@ -1,6 +1,6 @@
 ---
 name: clubhouse-builder
-description: Reconstruct a real building as an engine-ready 3D model from public photographs, written records, aerials and lidar. Made for golf clubhouses, and equally for a club's cabins, pro shop, halfway house or starter's hut. Use whenever someone asks to build, model, recreate or improve a clubhouse or a named building at a course ("build the clubhouse at Riviera", "the clubhouse looks generic", "make Butler Cabin look right"), or when a course import reaches a building players will recognise. Not for invented buildings or for a whole neighbourhood of background houses.
+description: Reconstruct a real building as an engine-ready 3D model from public photographs, written records, aerials and lidar. Made for golf clubhouses, and equally for a club's cabins, pro shop, halfway house or starter's hut. Use whenever someone asks to build, model, recreate or improve a clubhouse or a named building at a course ("build the clubhouse at Riviera", "the clubhouse looks generic", "make Butler Cabin look right"), or when a course import reaches a building players will recognise. Not for invented buildings, ordinary houses with nothing to do with golf, or a whole neighbourhood of background houses.
 ---
 
 # Clubhouse builder
@@ -24,6 +24,13 @@ scripts from this skill's `scripts` folder. `WORK` is the [course-import](../cou
 work folder, after its steps 1 and 2: the map extract, lidar over the building, and
 at least one aerial of 0.6 m or better. If there is no course yet, run those two
 steps first. `NAME` is a short name for the building.
+
+Given only a finished survey folder? Start with `read-roof.py` (step 3), then step 4;
+`survey.json` is enough. Without a ground table, set `datumM` to `groundMedianM`, run the
+walls 2 m below it, and say so. The
+answer to "just the mass, no windows" is volumes, dormers with `"window": false` and
+any porch that carries a roof, and it is done when the fit meets the numbers in step 5
+and you have said what is still a guess.
 
 ## 1. Find the right building
 
@@ -87,9 +94,25 @@ this order:
 5. `aerial.png`: dormers, skylights, flat roofs, canopies and roof colour. Zoom in
    and count.
 
+Then turn the cells into roof planes, rather than fitting slopes by hand:
+
+```
+python read-roof.py WORK/buildings/NAME/survey/survey.json [--box=u0,v0,u1,v1 | --grid=u0,v0,u1,v1]
+```
+
+It lists each plane's facing, slope, reach, and heights at its low and high ends, then
+where planes meet, which gives the ridges. `--box` (repeatable) fits one plane to a patch, `--grid`
+prints the cells, for a dormer or a porch edge.
+
+**Lidar sees roof edges, not walls.** Unless a photograph shows otherwise, put the wall
+0.3 to 0.6 m inside the edge and give the roof that `overhang`; a deeper gap under the
+edge is a porch. The roof can then be `measured` while its wall is a guess: say so in
+`evidence`.
+
 Two things shift the aerial and the mapped outline off the lidar: the outline was
-traced by hand, and tall roofs lean in an aerial. Expect up to about 2 m. **Lidar
-sets positions.** Slide the aerial's details to match it, and say so. Compare the
+traced by hand, and tall roofs lean in an aerial, more the higher they are, so a ridge
+can sit 3 m out when the eave is 1 m out. **Lidar sets positions.** Slide each detail by
+the shift at its own height, and say so. Compare the
 lidar's flight date with any renovation you read about: if a wing is newer, place it
 from the newest aerial and mark it `observed`.
 
@@ -117,13 +140,17 @@ width may or may not include the porch).
 
 ```
 python build-building.py WORK/buildings/NAME/NAME.building.json --out WORK/models/NAME.glb \
-    --survey WORK/buildings/NAME/survey/survey.json --report WORK/buildings/NAME/fit
+    --survey WORK/buildings/NAME/survey/survey.json --report WORK/buildings/NAME/fit \
+    --views WORK/buildings/NAME/fit/views.png
 ```
 
 It stops on openings that run off their wall. `fit.png` shows the model against the
 lidar: red too high, blue too low, orange a roof the model lacks. Aim for coverage
-above 0.95, a median error under 0.05 m and 80% of the roof within 0.3 m. Spend the
-effort where players look; rooftop plant nobody can see is not worth chasing.
+above 0.95, a median error under 0.05 m and `within30cm` above 0.8. That score lets a
+cell match its neighbour, as lidar lands on either side of every edge, so it can hide a
+narrow slot: look through the patches it lists, and at `views.png`, which draws the
+model from six sides. Spend the effort where players look; rooftop plant nobody can see
+is not worth chasing.
 
 The builder also lists where the lidar has roof and the model has none. A straight
 run of those is a gap between two volumes or a roof drawn too short: fix it.

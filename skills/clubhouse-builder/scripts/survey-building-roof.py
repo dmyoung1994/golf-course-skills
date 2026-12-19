@@ -186,9 +186,15 @@ def main():
         top += height
     sections.save(args.out / "profiles.png")
 
+    us, vs = np.arange(-int(half_u // 5) * 5, half_u, 5), np.arange(-int(half_v // 5) * 5, half_v, 5)
+    bare = []
+    for q in vs:
+        cells = [ground[(abs(ground[:, 0] - p) < 2.5) & (abs(ground[:, 1] - q) < 2.5), 2] for p in us]
+        bare.append([None if len(k) < 4 else round(float(np.median(k)) - base, 2) for k in cells])
     (args.out / "survey.json").write_text(json.dumps({
         "format": "roof-survey/1", "osmWay": args.way, "centre": [round(q, 3) for q in centre], "angleDeg": round(math.degrees(angle), 3),
-        "frame": "x = cx + u cos a - v sin a; z = cz + u sin a + v cos a", "groundMedianM": round(base, 2), "cellM": args.cell,
+        "frame": "x = cx + u cos a - v sin a; z = cz + u sin a + v cos a", "crs": f"EPSG:{epsg}", "groundMedianM": round(base, 2),
+        "ground": {"u": us.tolist(), "v": vs.tolist(), "aboveMedianM": bare}, "cellM": args.cell,
         "outlineUV": [[round(a, 2), round(b, 2)] for a, b in zip(ru.tolist(), rv.tolist())],
         "minU": -half_u, "minV": -half_v, "heightsM": [[None if np.isnan(q) else round(float(q), 2) for q in line] for line in heights]}))
     print(f"centre {centre[0]:.2f}, {centre[1]:.2f}  angle {math.degrees(angle):.2f} deg  ground {base:.2f} m  roof points {len(building)}")
@@ -202,11 +208,9 @@ def main():
         print(f"{(j + n / 2) * args.cell - half_v:5.0f} " + "".join("    ." if np.isnan(q).all() else f"{np.nanmax(q) - base:5.1f}" for q in cells))
 
     print("bare ground against the same median, 5 m squares (blank under the building):")
-    us, vs = np.arange(-int(half_u // 5) * 5, half_u, 5), np.arange(-int(half_v // 5) * 5, half_v, 5)
     print("  v\\u " + "".join(f"{q:6.0f}" for q in us))
-    for q in vs:
-        cells = [ground[(abs(ground[:, 0] - p) < 2.5) & (abs(ground[:, 1] - q) < 2.5), 2] for p in us]
-        print(f"{q:5.0f} " + "".join("     ." if len(k) < 4 else f"{np.median(k) - base:6.2f}" for k in cells))
+    for q, row in zip(vs, bare):
+        print(f"{q:5.0f} " + "".join("     ." if k is None else f"{k:6.2f}" for k in row))
 
 
 if __name__ == "__main__":

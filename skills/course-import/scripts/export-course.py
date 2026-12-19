@@ -1,6 +1,6 @@
 """Step 12: write the finished package any engine can load.
 
-  export-course.py --work WORK --out DIR [--notes NOTES.md] [--surface-m 0.5]
+  export-course.py --work WORK --out DIR [--notes NOTES.md] [--surface-m 0.5] [--raw 2049]
 
   course.json          everything in one file: holes, features, trees, buildings, sources
   layers/*.geojson     the same features in longitude/latitude, for GIS and web maps (an invented
@@ -26,12 +26,13 @@ from pyproj import Transformer
 from rasterio.transform import from_origin
 from shapely.geometry import Polygon
 
-from course_lib import AREAS, LINES, Terrain, Work, write
+from course_lib import AREAS, DRESSING, LINES, Terrain, Work, write
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument('--work', required=True)
 ap.add_argument('--out', required=True)
 ap.add_argument('--notes')
+ap.add_argument('--raw', type=int, metavar='SAMPLES', help="Also write terrain.raw, a square height grid for game terrains such as Unity's (513, 1025, 2049 or 4097), and print its import settings")
 ap.add_argument('--surface-m', type=float, default=.5)
 a = ap.parse_args()
 work = Work(a.work)
@@ -41,7 +42,7 @@ out = Path(a.out)
 F, frame, b = c['features'], c['frame'], c['bounds']
 E0, N0 = frame['originEasting'], frame['originNorthing']
 back = Transformer.from_crs(frame['crs'], 'EPSG:4326', always_xy=True) if frame['crs'] else None    # a designed course may be nowhere on Earth
-AREAS = [*AREAS, *(['rocks'] if F.get('rocks') else [])]
+AREAS = [*AREAS, *(k for k in DRESSING if F.get(k))]
 
 
 def lonlat(points):
@@ -90,9 +91,17 @@ gx, gz = np.meshgrid(b['minX'] + (np.arange(nx) + .5) * s, b['minZ'] + (np.arang
 heights = terrain.at(gx, gz)
 low, high = float(heights.min()), float(heights.max())
 cv2.imwrite(str(out / 'heightmap.png'), np.round((heights - low) / max(high - low, 1e-6) * 65535).astype(np.uint16))
+if a.raw:                                                 # a square grid whose outer samples lie on the bounds, as game terrains want
+    n = a.raw
+    gx, gz = np.meshgrid(np.linspace(b['minX'], b['maxX'], n), np.linspace(b['maxZ'], b['minZ'], n))
+    square = np.asarray(terrain.at(gx, gz), float)
+    floor, ceiling = float(square.min()), float(square.max())
+    np.round((square - floor) / max(ceiling - floor, 1e-6) * 65535).astype('<u2').tofile(out / 'terrain.raw')
+    raw = {'file': 'terrain.raw', 'samples': n, 'format': '16-bit unsigned, little-endian, first row in the south (maxZ), first column in the west',
+           'sizeM': [wide, round(ceiling - floor, 3), deep], 'lowestM': round(floor, 3),
+           'unity': f"Import Raw: {n}, Bit 16, Windows byte order, no vertical flip; size {wide} x {ceiling - floor:.3f} x {deep}; position ({b['minX']}, {floor:.3f}, {-b['maxZ']}); a point x, z in this data is (x, height, -z) there"}
 LEGEND = {0: 'other ground', 1: 'woods', 2: 'forestFloor', 3: 'rough', 4: 'drivingRange', 5: 'fairways', 6: 'flowerBeds', 7: 'sand', 8: 'water', 9: 'roads', 10: 'cartPaths', 11: 'tees', 12: 'greens', 13: 'bunkers', 14: 'bridges', 15: 'buildings'}
-if F.get('rocks'):
-    LEGEND = {0: LEGEND[0], 16: 'rocks', **LEGEND}
+LEGEND = {0: LEGEND[0], **{v: k for v, k in ((17, 'cliffs'), (18, 'scrub'), (16, 'rocks')) if F.get(k)}, **LEGEND}
 q = a.surface_m
 size = (int(round(deep / q)), int(round(wide / q)))
 surface = np.zeros(size, np.uint8)
@@ -107,7 +116,7 @@ for f in F['streams']:
     cv2.polylines(surface, [to_px(f['line'])], False, 8, max(1, round(f['widthM'] / q)), shift=4)
 cv2.imwrite(str(out / 'surfaces.png'), surface)
 PAINT = ((140, 165, 120), (70, 100, 62), (150, 112, 82), (120, 150, 90), (150, 185, 120), (135, 180, 95), (210, 120, 170), (225, 210, 170), (70, 125, 160), (120, 120, 122),
-         (205, 200, 190), (165, 205, 120), (185, 225, 140), (240, 232, 212), (150, 120, 90), (175, 85, 70), (128, 118, 108))
+         (205, 200, 190), (165, 205, 120), (185, 225, 140), (240, 232, 212), (150, 120, 90), (175, 85, 70), (128, 118, 108), (112, 98, 86), (98, 110, 70))
 relief = cv2.GaussianBlur(cv2.resize(heights, size[::-1], interpolation=cv2.INTER_CUBIC), (0, 0), 1 / q)
 down, across = np.gradient(relief, q)
 view = np.array(PAINT, np.uint8)[surface][..., ::-1] * np.clip(.95 + 1.15 * (across + down), .55, 1.35)[..., None]
@@ -139,10 +148,15 @@ for m in models:                                          # draw the model, not 
 clean['elevation'] = {'file': 'elevation.tif', 'spacingM': s, 'width': H.shape[1], 'height': H.shape[0], 'exactSourceSamples': not terrain.manifest['source']['resampled'],
                       'heightmap': {'file': 'heightmap.png', 'bits': 16, 'width': nx, 'height': nz, 'widthM': wide, 'depthM': deep, 'minM': round(low, 3), 'maxM': round(high, 3),
                                     'decode': 'metres = minM + value / 65535 * (maxM - minM); row 0 is north (minZ), column 0 is west (minX)'}}
+if a.raw:
+    clean['elevation']['raw'] = raw
+    print('terrain.raw for Unity:', raw['unity'])
 clean['surfaces'] = {'file': 'surfaces.png', 'cellM': q, 'width': size[1], 'height': size[0], 'legend': {str(k): v for k, v in LEGEND.items()}}
+settled = []
 if (work.dir / 'check.json').exists():
     found = json.loads((work.dir / 'check.json').read_text())
     clean['openQuestions'] = [f'ERROR: {e}' for e in found['errors']] + found['openQuestions']
+    settled = found.get('settled', [])
     if found['errors']:
         print(f"WARNING: check-course.py reported {len(found['errors'])} errors; they are listed in the package")
 else:
@@ -164,6 +178,8 @@ if any('ODbL' in text(x.get('licence')) or 'OpenStreetMap' in text(x['source']) 
     lines += ['', 'Map-derived outlines are (c) OpenStreetMap contributors, under the Open Database Licence (ODbL) 1.0:', 'credit them, and share databases made from this one under the same licence.']
 if clean.get('openQuestions'):
     lines += ['', '## Not established', ''] + [f'- {x}' for x in clean['openQuestions']]
+if settled:
+    lines += ['', '## Looked into', ''] + [f'- {x}' for x in settled]
 if a.notes:
     lines += ['', Path(a.notes).read_text(encoding='utf-8').strip()]
 (out / 'SOURCES.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')

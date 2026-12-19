@@ -230,6 +230,8 @@ def trace(work):
                 middle = line.locate(real.centroid.x, real.centroid.y)
                 keep = {k: v for k, v in f.items() if k not in ('kind', 'at', 'outline', 'tolerance', 'smooth')} | {'traced': plan['image']}
                 print(f'  {j + 1:2d} {kind:9s} {real.area:6.0f} m2, {middle[0]:4.0f} m along, {middle[1]:+4.0f} m to the side  ({how if how == "given" else f"tolerance {how}"})')
+                if kind == 'greens' and real.area > 1200:
+                    print('     WARNING that is larger than any sensible green: it has spilled over its surround. Mark turf beside it as "other", lower its tolerance, or check lengthM')
                 if kind == 'greens':
                     hole['green'] = {k: v for k, v in hole.get('green', {}).items() if k != 'size'} | {'outline': out(line.length)} | keep
                 elif kind == 'fairways':

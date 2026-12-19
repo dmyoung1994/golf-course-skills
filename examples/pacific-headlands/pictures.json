@@ -3,12 +3,7 @@
  "plans": [
   {
    "image": "00-poster.jpg",
-   "crop": [
-    30,
-    690,
-    220,
-    935
-   ],
+   "crop": [30, 690, 220, 935],
    "hole": 1,
    "name": "The Headland",
    "par": 4,
@@ -142,12 +137,7 @@
   },
   {
    "image": "00-poster.jpg",
-   "crop": [
-    545,
-    690,
-    755,
-    935
-   ],
+   "crop": [545, 690, 755, 935],
    "hole": 2,
    "name": "The Inlet",
    "par": 3,
@@ -214,12 +204,7 @@
   },
   {
    "image": "00-poster.jpg",
-   "crop": [
-    1045,
-    680,
-    1310,
-    945
-   ],
+   "crop": [1045, 680, 1310, 945],
    "hole": 3,
    "name": "The Meadows",
    "par": 5,
@@ -345,56 +330,33 @@
      "top": [803, 292],
      "crown": [762, 862],
      "species": "Monterey cypress"
+    },
+    {
+     "foot": [70, 600],
+     "top": [70, -20],
+     "species": "Monterey cypress",
+     "frames": true,
+     "from": "tee:forward"
     }
    ],
    "colours": {
     "fairway": [
-     [
-      362,
-      478,
-      651,
-      521
-     ]
+     [362, 478, 651, 521]
     ],
     "green": [
-     [
-      740,
-      388,
-      840,
-      405
-     ]
+     [740, 388, 840, 405]
     ],
     "sand": [
-     [
-      560,
-      410,
-      640,
-      428
-     ]
+     [560, 410, 640, 428]
     ],
     "rock": [
-     [
-      680,
-      543,
-      796,
-      673
-     ]
+     [680, 543, 796, 673]
     ],
     "sea": [
-     [
-      898,
-      260,
-      1375,
-      320
-     ]
+     [898, 260, 1375, 320]
     ],
     "native": [
-     [
-      0,
-      684,
-      434,
-      847
-     ]
+     [0, 684, 434, 847]
     ]
    },
    "rocks": [
@@ -423,6 +385,9 @@
      "top": [1270, 690],
      "across": [1130, 1440]
     }
+   ],
+   "seaBoxes": [
+    [1000, 290, 1440, 340]
    ]
   },
   {
@@ -487,6 +452,18 @@
      "top": [740, 520],
      "across": [630, 865]
     }
+   ],
+   "trees": [
+    {
+     "foot": [45, 635],
+     "top": [45, -10],
+     "species": "Monterey cypress",
+     "frames": true
+    }
+   ],
+   "seaBoxes": [
+    [720, 270, 1200, 380],
+    [640, 690, 900, 780]
    ]
   },
   {
@@ -704,7 +681,24 @@
      "top": [262, 350],
      "crown": [225, 295],
      "species": "Monterey cypress"
+    },
+    {
+     "foot": [5, 690],
+     "top": [5, 215],
+     "species": "Monterey cypress",
+     "frames": true,
+     "heightM": 12
+    },
+    {
+     "foot": [1385, 770],
+     "top": [1385, 555],
+     "species": "Monterey cypress",
+     "frames": true,
+     "heightM": 7
     }
+   ],
+   "seaBoxes": [
+    [960, 270, 1440, 345]
    ]
   }
  ]

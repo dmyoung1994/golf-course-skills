@@ -1,16 +1,18 @@
 """Step 4: replace mapped bunker outlines with the sand the aerial shows, where it agrees.
 
   trace-bunkers.py --work WORK --images 2025may,2023oct [--sand 2025may=170] [--keep-mapped ID,ID]
-                   [--add found-120-45]
+                   [--use ID=2023oct] [--add found-120-45]
 
 Images are tried in the order given, per bunker; list the best view of open sand first, not the
 newest. A trace is accepted only when it has the mapped shape: overlap at least 0.83 and area 88-120% of
 the map's (smaller usually means shade or a tree over the sand), after allowing the map to sit up to --max-offset-m off. Otherwise (shade, trees, covered
 sand) the mapped outline stays, at full detail. A trace can pass with a small bite where a tree
-overhangs: find those on the review sheet and pass their IDs to --keep-mapped.
+overhangs: find those on the review sheet and pass their IDs to --keep-mapped,
+or to --use with another of the images if that one shows the edge cleanly.
 Re-running starts from the mapped outlines again, so repeat the IDs you decided on.
 
-It also looks near the holes, in the newest image, for sand the map does not have, and shows
+It also looks near the holes, in the newest of these images that covers
+each hole, for sand the map does not have, and shows
 each patch in pink with an ID. Pass the real bunkers to --add; the rest are paths, soil or roofs.
 Writes WORK/review/bunkers.png: map blue, accepted trace yellow, rejected trace red. Look at it.
 """
@@ -33,6 +35,7 @@ ap.add_argument('--work', required=True)
 ap.add_argument('--images', required=True)
 ap.add_argument('--sand', default='', help='Brightness threshold per image, NAME=VALUE. Default: found from the mapped bunkers')
 ap.add_argument('--keep-mapped', default='', help='Bunker IDs whose trace you rejected on review')
+ap.add_argument('--use', default='', help='Take these bunkers from this image only, ID=NAME,ID=NAME')
 ap.add_argument('--add', default='', help='IDs of found sand to add as bunkers')
 ap.add_argument('--min-overlap', type=float, default=.83)
 ap.add_argument('--max-offset-m', type=float, default=2, help='How far the map may sit from the sand')
@@ -43,6 +46,10 @@ course = work.course
 E0, N0 = course['frame']['originEasting'], course['frame']['originNorthing']
 bunkers = course['features']['bunkers'] = [b for b in course['features']['bunkers'] if not b['id'].startswith('found-')]
 keep = set(filter(None, a.keep_mapped.split(',')))
+only = dict(p.split('=') for p in a.use.split(',') if p)
+strange = [i for i in (*keep, *only) if i not in {b['id'] for b in bunkers}] + [n for n in only.values() if n not in a.images.split(',')]
+if strange:
+    raise SystemExit(f'No such bunker, or not one of --images: {strange}')
 given = {k: float(v) for k, v in (p.split('=') for p in a.sand.split(',') if p)}
 for b in bunkers:
     b.setdefault('mapped', {k: b[k] for k in ('outline', 'inner') if k in b})
@@ -60,6 +67,17 @@ def crop(src, shape, margin):
         return None
     data = np.moveaxis(src.read(window=Window(c0, r0, c1 - c0 + 1, r1 - r0 + 1)), 0, -1)
     return None if (data.max(-1) == 0).mean() > .002 else (data, r0, c0)
+
+
+def covering(shape, margin, names):
+    """The first of these images that shows this place, opened, and its crop."""
+    for n in names:
+        src = rasterio.open(work.image(n)[0])
+        got = crop(src, shape, margin)
+        if got is not None:
+            return n, src, got
+        src.close()
+    return None, None, None
 
 
 def pixels(src, ring, r0, c0):
@@ -131,7 +149,7 @@ for name in a.images.split(','):
             if not inside.any():
                 continue
             sandy[b['id']].append((info['date'], name, float((value[inside] >= level).mean())))
-            if b['id'] in results and results[b['id']].get('accepted') or b['id'] in keep:
+            if b['id'] in results and results[b['id']].get('accepted') or b['id'] in keep or only.get(b['id'], name) != name:
                 continue
             allowed = cv2.dilate(inside.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * reach + 1,) * 2)).astype(bool)
             for other in bunkers:                          # sand that belongs to a neighbour
@@ -174,15 +192,17 @@ F = course['features']
 usable = [n for n in stats if 'skipped' not in stats[n]]
 found_sand = []
 if usable:
-    newest_image = max(usable, key=lambda n: stats[n]['date'])
-    with rasterio.open(work.image(newest_image)[0]) as src:
-        gsd, lines = abs(src.transform.a), [route_line(h) for h in course['holes']]
-        for h, line in zip(course['holes'], lines):
-            near = line.buffer(45, cap_style=2).union(polygon_of(next(g for g in F['greens'] if g['id'] == h['green'])).buffer(30)) if h['green'] else line.buffer(45)
-            wide = near.buffer(40)                         # a patch may run past the strip; only its nearest part must be in it
-            got = crop(src, wide, 2)
-            if got is None:
-                continue
+    newest_first, unseen = sorted(usable, key=lambda n: stats[n]['date'], reverse=True), []
+    lines = [route_line(h) for h in course['holes']]
+    for h, line in zip(course['holes'], lines):
+        near = line.buffer(45, cap_style=2).union(polygon_of(next(g for g in F['greens'] if g['id'] == h['green'])).buffer(30)) if h['green'] else line.buffer(45)
+        wide = near.buffer(40)                             # a patch may run past the strip; only its nearest part must be in it
+        name, src, got = covering(wide, 2, newest_first)
+        if got is None:
+            unseen.append(h['number'])
+            continue
+        with src:
+            gsd = abs(src.transform.a)
             data, r0, c0 = got
             green, limit = green_ness(data)
             size = green.shape
@@ -199,7 +219,7 @@ if usable:
                     way = LineString(f['line']).buffer(f['widthM'] / 2 + 2)
                     if way.distance(wide) < 5:
                         skip |= filled(src, way, r0, c0, size).astype(np.uint8)
-            mask = ((bright(data) >= stats[newest_image]['sandAbove']) & (green <= limit) & filled(src, wide, r0, c0, size) & (skip == 0)).astype(np.uint8)
+            mask = ((bright(data) >= stats[name]['sandAbove']) & (green <= limit) & filled(src, wide, r0, c0, size) & (skip == 0)).astype(np.uint8)
             mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))          # paths and wires are thin
             contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
             for c in contours:
@@ -208,24 +228,26 @@ if usable:
                 e, n = src.transform * (c[:, 0, 0] + c0 + .5, c[:, 0, 1] + r0 + .5)
                 s = largest(Polygon(np.column_stack([e - E0, N0 - n])).buffer(gsd / 2))
                 s = largest(s.buffer(-1).buffer(1)).simplify(gsd / 2)
-                if s.area >= 20 and s.intersects(near) and not any(s.intersects(other) for _, other, _ in found_sand):
+                if s.area >= 20 and s.intersects(near) and not any(s.intersects(f[1]) for f in found_sand):
                     nearest = min(range(len(lines)), key=lambda k: lines[k].distance(s))
-                    found_sand.append((f'found-{s.centroid.x:.0f}-{s.centroid.y:.0f}', s, course['holes'][nearest]['number']))
+                    found_sand.append((f'found-{s.centroid.x:.0f}-{s.centroid.y:.0f}', s, course['holes'][nearest]['number'], name))
+if usable and unseen:
+    print(f'no image covers the whole of holes {unseen}: not searched for unmapped sand')
 wanted = set(filter(None, a.add.split(',')))
-missing = wanted - {i for i, _, _ in found_sand}
+missing = wanted - {f[0] for f in found_sand}
 if missing:
-    raise SystemExit(f'Not found this time: {sorted(missing)}. Found: {[i for i, _, _ in found_sand]}')
+    raise SystemExit(f'Not found this time: {sorted(missing)}. Found: {[f[0] for f in found_sand]}')
 terrain = Terrain(work)
 added = []
-for i, s, hole in found_sand:
+for i, s, hole, name in found_sand:
     if i in wanted:
         b = {'id': i, 'hole': hole, 'depthM': None, 'depthStatus': 'unknown: read it from ground photographs', 'trace': None}
         set_outline(b, s)
         b['elevationM'] = round(float(np.median(terrain.inside(s))), 2)
-        b['status'] = f"traced from {newest_image} ({stats[newest_image]['date']}, {stats[newest_image]['gsdM']} m); not in the map"
+        b['status'] = f"traced from {name} ({stats[name]['date']}, {stats[name]['gsdM']} m); not in the map"
         added.append(b)
 
-tiles = []
+tiles, unshown = [], []
 for b in bunkers:
     r, shape = results.get(b['id']), mapped_shape(b)
     if r and r['accepted']:
@@ -240,10 +262,11 @@ for b in bunkers:
     else:
         b.pop('noSandIn', None)
     b['trace'] = {k: v for k, v in r.items() if k != 'trace'} if r else None
-    with rasterio.open(work.image(r['image'] if r else a.images.split(',')[0])[0]) as src:
-        got = crop(src, shape, 8)
-        if got is None:
-            continue
+    name, src, got = covering(shape, 8, [r['image']] if r else a.images.split(','))
+    if got is None:
+        unshown.append(b['id'])
+        continue
+    with src:
         data, r0, c0 = got
         k = 300 / max(data.shape[:2])
         im = Image.fromarray(data[..., :3]).resize((round(data.shape[1] * k), round(data.shape[0] * k)), Image.NEAREST)
@@ -254,10 +277,10 @@ for b in bunkers:
             draw(r['trace'], (255, 235, 0) if r['accepted'] else (255, 50, 40))
         tile = Image.new('RGB', (300, 326), (20, 20, 20))
         tile.paste(im, (0, 26))
-        ImageDraw.Draw(tile).text((4, 2), f"hole {b.get('hole') or '-'}  {b['id'].split('-')[-1]}\n" + (f"{r['image']} overlap {r['overlap']} area {r['areaRatio']:.0%}" if r else 'no sand found'), fill=(255, 255, 255))
+        ImageDraw.Draw(tile).text((4, 2), f"hole {b.get('hole') or '-'}  {b['id']}\n" + (f"{r['image']} overlap {r['overlap']} area {r['areaRatio']:.0%}" if r else 'no sand found'), fill=(255, 255, 255))
         tiles.append((b.get('hole') or 99, tile))
-for i, s, hole in found_sand:
-    with rasterio.open(work.image(newest_image)[0]) as src:
+for i, s, hole, name in found_sand:
+    with rasterio.open(work.image(name)[0]) as src:
         got = crop(src, s, 12)
         if got is None:
             continue
@@ -267,7 +290,7 @@ for i, s, hole in found_sand:
         ImageDraw.Draw(im).line([tuple((p / 8 + .5) * k) for p in pixels(src, s.exterior.coords, r0, c0)], fill=(255, 90, 220), width=2)
         tile = Image.new('RGB', (300, 326), (20, 20, 20))
         tile.paste(im, (0, 26))
-        ImageDraw.Draw(tile).text((4, 2), f"hole {hole}  {i}\n{'ADDED' if i in wanted else 'not in the map'}, {s.area:.0f} m2", fill=(255, 150, 230))
+        ImageDraw.Draw(tile).text((4, 2), f"hole {hole}  {i}\n{'ADDED' if i in wanted else 'not in the map'}, {name}, {s.area:.0f} m2", fill=(255, 150, 230))
         tiles.append((hole, tile))
 bunkers += added
 tiles.sort(key=lambda t: t[0])
@@ -284,6 +307,8 @@ if used:
 work.save(course)
 print(stats)
 print(f"{len(bunkers)} bunkers:", dict(Counter(b['status'].split(' (')[0] for b in bunkers)), f'- review {work.review}/bunkers-*.png')
-undecided = [i for i, _, _ in found_sand if i not in wanted]
+if unshown:
+    print(f'NOT on the review sheets, no image covers them: {", ".join(unshown)}')
+undecided = [f[0] for f in found_sand if f[0] not in wanted]
 if undecided:
     print(f'{len(undecided)} patches of sand or bright ground near the holes are not in the map; look at the pink ones: {", ".join(undecided)}')

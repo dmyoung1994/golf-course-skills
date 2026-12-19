@@ -55,9 +55,10 @@ be, `smooth` rounds the edge, `scale` resizes a bunker. Any other field is kept 
 | Field | Meaning |
 |---|---|
 | `horizon` | row of the true horizon: the sea's edge. With hills in the way, leave it out |
-| `camera` | `upM` height above the ground (default 4), `fovDeg`, and `at` if not the back tee |
+| `camera` | `upM` height above the ground (default 4), `fovDeg`, and `at` if not the back tee: any place as in `points`. The solver may move it `looseM` metres (10) to fit; give less if you know the spot |
 | `points` | what can be pointed to in both: `green`, `green:front`/`back`/`left`/`right`, `pin`, `bunker:N`, `tee:NAME`, `water:ID`, `{"along": 200, "side": -15}`, or `[x, z]`. `pin` is the foot of the flagstick. `weight` below 1 trusts a point less |
-| `trees` | foot, top, and the crown's left and right edge |
+| `trees` | foot, top, and the crown's left and right edge. For a big tree beside the camera, `"frames": true`: its top may lie above the picture (negative). Its place comes from `heightM` (or the tallest of its kind in `planting.mix`), since the ground cannot give it. `"from": "tee:forward"` frames the view from another tee |
+| `seaBoxes` | boxes of open sea, clear of surf, rocks and the sun's glare: the share breaking white gives the wind |
 | `rocks` | foot at the waterline, top, left and right edge. `"onLand": true` for an outcrop |
 | `features` | outlines of `fairways` and `bunkers`, put onto the ground; and of `sea`, `land` (an island) and `water`, put at the water's level (`levelM` for a lake) |
 | `colours` | boxes `[x0, y0, x1, y1]` of each surface in even light |

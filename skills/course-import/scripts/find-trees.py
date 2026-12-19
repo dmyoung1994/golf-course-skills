@@ -1,6 +1,7 @@
 """Step 7: every tree the lidar measured: position, height and crown width.
 
   find-trees.py --work WORK [--still-standing NAME[,NAME]] [--canopy-below 118] [--min-height-m 3]
+                [--drop=X,Z]...
 
 Builds a canopy height model above the same cloud's ground, finds tree tops, and grows each
 crown. Roofs and cells inside building footprints are masked. Crowns centred on a green or a
@@ -10,6 +11,7 @@ Lidar is years old. --still-standing names a newer aerial: a crown with no canop
 dropped. Give several to cover the whole course: each crown is judged by the first that
 shows it. The brightness that separates canopy from turf is found from the course itself;
 check WORK/review/trees-NAME.png (kept green, dropped red) and set --canopy-below if it is wrong.
+--drop takes out single trees you have seen are gone, by position (their numbers change between runs).
 Species cannot be read from lidar. "shape" is conical (pine, fir, cypress) or rounded, from the
 crown's profile, and nothing more.
 """
@@ -21,7 +23,6 @@ import numpy as np
 import rasterio
 from scipy import ndimage
 from shapely import contains_xy
-from shapely.geometry import Point, Polygon
 from shapely.ops import unary_union
 
 from course_lib import Terrain, Work, note_source, polygon_of, read
@@ -31,6 +32,7 @@ ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDe
 ap.add_argument('--work', required=True)
 ap.add_argument('--still-standing', metavar='IMAGE[,IMAGE]')
 ap.add_argument('--canopy-below', type=float)
+ap.add_argument('--drop', action='append', default=[], metavar='X,Z', help='Repeat it for more; keep the = sign, as positions can be negative')
 ap.add_argument('--min-height-m', type=float, default=3)
 ap.add_argument('--min-radius-m', type=float, default=1.2)
 ap.add_argument('--tee-clearance-m', type=float, default=3.5, help='Crown positions are good to about this, so a trunk nearer a tee is a mistake')
@@ -56,7 +58,7 @@ near = ndimage.distance_transform_edt(n == 0, return_distances=False, return_ind
 ground = ndimage.gaussian_filter((total / np.maximum(n, 1))[near[0], near[1]], 1)
 top = np.full((h, w), -np.inf)
 m = ~np.isin(cls, (2, 6, 7, 9, 18))
-np.maximum.at(top, (row[m], col[m]), p[m, 2])
+np.maximum.at(top.ravel(), flat[m], p[m, 2])
 roof = np.zeros((h, w), np.uint8)
 roof[row[cls == 6], col[cls == 6]] = 1
 cv2.fillPoly(roof, [np.int32([((x - min_x) / CELL, (z - min_z) / CELL) for x, z in b['outline']]) for b in course['buildings']], 1)
@@ -70,7 +72,7 @@ smooth = ndimage.gaussian_filter(canopy, 1.2)
 CLASSES = ((a.min_height_m, 10, 3), (10, 20, 5), (20, 95, 7))                   # a taller tree claims more room
 tops = np.zeros_like(smooth, bool)
 for lo, hi, across in CLASSES:
-    tops |= (smooth >= lo) & (smooth < hi) & (smooth == ndimage.maximum_filter(smooth, size=int(across / CELL) | 1))
+    tops |= (smooth >= lo) & (smooth < hi) & (smooth == cv2.dilate(smooth, np.ones((int(across / CELL) | 1,) * 2, np.uint8)))
 markers, count = ndimage.label(tops, np.ones((3, 3)))
 if not count:
     raise SystemExit('No trees found')
@@ -112,11 +114,15 @@ def crowns():
 
 region = crowns()
 labels = np.arange(1, count + 1)
-peak, area = ndimage.maximum(canopy, region, labels), np.bincount(region.ravel(), minlength=count + 1)[1:] * CELL ** 2
+peak, area = np.full(count + 1, -np.inf), np.bincount(region.ravel(), minlength=count + 1)[1:] * CELL ** 2
 centre, boxes = ndimage.center_of_mass(markers > 0, markers, labels), ndimage.find_objects(region, max_label=count)
 F = course['features']
+np.maximum.at(peak, region[region > 0], canopy[region > 0])
+peak = peak[1:]
 no_trunk = unary_union([polygon_of(f) for k in ('greens', 'bunkers') for f in F[k]]).buffer(.01)
 tees = unary_union([polygon_of(f) for f in F['tees']]).buffer(a.tee_clearance_m)
+spots = np.round(np.array([[min_x + (c + .5) * CELL, min_z + (r + .5) * CELL] for r, c in centre]), 2)
+over_golf, over_tee = (contains_xy(s, spots[:, 0], spots[:, 1]) for s in (no_trunk, tees))
 trees, dropped = [], {'small': 0, 'on a green or bunker': 0, 'on a tee': 0, 'no longer standing': 0}
 for k in range(count):
     r, c = centre[k]
@@ -129,10 +135,10 @@ for k in range(count):
     if height < a.min_height_m or radius < a.min_radius_m:
         dropped['small'] += 1
         continue
-    if no_trunk.contains(Point(x, z)):
+    if over_golf[k]:
         dropped['on a green or bunker'] += 1
         continue
-    if tees.contains(Point(x, z)):
+    if over_tee[k]:
         dropped['on a tee'] += 1
         continue
     rr, cc = np.nonzero(mask)
@@ -194,6 +200,13 @@ if a.still_standing:
     for k, t in enumerate(trees):
         t['checked'] = seen_on.get(k, 'outside the aerials')
     trees = [t for k, t in enumerate(trees) if verdict[k] >= 0]
+for spot in a.drop:
+    x, z = map(float, spot.split(','))
+    near = min(trees, key=lambda t: math.hypot(t['x'] - x, t['z'] - z))
+    if math.hypot(near['x'] - x, near['z'] - z) > 3:
+        raise SystemExit(f'--drop {spot}: no tree within 3 m')
+    trees.remove(near)
+    dropped['by hand'] = dropped.get('by hand', 0) + 1
 b = course['bounds']
 g = terrain.grid['bounds']
 for k, t in enumerate(sorted(trees, key=lambda t: (t['z'], t['x']))):

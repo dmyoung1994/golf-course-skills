@@ -6,6 +6,7 @@ Outlines are open rings of [x, z]; a feature's holes (islands) are in "inner".
 """
 import json
 import math
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -20,6 +21,7 @@ from shapely.validation import make_valid
 AGENT = {'User-Agent': 'golf-course-skills/1.0'}
 FORMAT = 'golf-course-data/1'
 AREAS = ('tees', 'greens', 'fairways', 'rough', 'bunkers', 'water', 'forestFloor', 'woods', 'flowerBeds', 'sand', 'drivingRange', 'bridges')
+DRESSING = ('cliffs', 'scrub', 'rocks')    # designed courses only, and only when there are any
 LINES = ('streams', 'cartPaths', 'roads')
 
 
@@ -30,7 +32,9 @@ def read(path):
 def write(path, data, indent=1):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=indent, ensure_ascii=False) + '\n', encoding='utf-8')
+    text = json.dumps(data, indent=indent, ensure_ascii=False)
+    text = re.sub(r'\[\n\s*(-?[\d.eE+-]+(?:,\n\s*-?[\d.eE+-]+)*)\n\s*\]', lambda m: '[' + re.sub(r'\s+', ' ', m[1]) + ']', text)    # a point on one line: these files get read
+    path.write_text(text + '\n', encoding='utf-8')
 
 
 def fetch(url, data=None, timeout=90, tries=3):

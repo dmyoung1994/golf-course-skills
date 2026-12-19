@@ -81,6 +81,8 @@ for h in holes:
                 say(f"{f['name']} tee: water from {near:.0f} to {far:.0f} m is beyond a {who['carryM']} m carry, with no room to lay up", problems)
             elif who['carryM'] - 25 < far and near < who['totalM'] + 5:
                 say(f"{f['name']} tee: a full drive ({who['carryM']}-{who['totalM']} m) on the line of play meets water at {near:.0f}-{far:.0f} m")
+    if wet is not None and tees and any(far - near > 4 and far > 100 for near, far in carries(line, at[-1], wet)):
+        say(f"the {tees[-1]['name']} tee, the shortest, still has to carry water for over 100 m: give short hitters a tee nearer, or a way round")
     # Where the shots land.
     if par > 3:
         s, who = at[0], PLAYERS[0]

@@ -16,7 +16,8 @@ an engine can shade it its own way. _SKY is the share of sky light reaching each
 the site.
 
 --survey scores the model's roof against the lidar roof it was read from and draws
-where they differ (fit.png: red = model too high, blue = too low).
+where they differ (fit.png: red = model too high, blue = too low). --views PICTURE.png draws
+the model from six sides, to check the shape without an engine.
 """
 import argparse
 import json
@@ -277,6 +278,8 @@ def dormer(mesh, d, centre, spec):
                   [(0, 0), (depth, 0), (depth, slope), (0, slope)], up)
         under = [at(e, -over, y1 - drop - .12), at(centre, -over, peak - .12), at(centre, -over, peak), at(e, -over, y1 - drop)]
         mesh.quad(trim, under, [(0, 0), (1, 0), (1, .1), (0, .1)], face)
+    if d.get("window") is False:
+        return
     window = {"w": w * .58, "h": (y1 - y0) * .86, "sill": y0 + (y1 - y0) * .08, "lites": d.get("lites", [3, 4]), "frame": .07}
     opening(mesh, front, d["side"], centre, window, spec)
 
@@ -370,17 +373,32 @@ def sky_seen(mesh, rays=64, reach=14.0):
     origin, facing = origin.astype(np.float32), facing.astype(np.float32)
     origin[:, 1] = np.maximum(origin[:, 1], .1)                  # nothing below grade is seen
     lit, whole = np.zeros(len(origin)), np.zeros(len(origin))
-    # Moller-Trumbore with every term written as origin @ matrix - constant.
-    along = origin @ normal.T - np.einsum("ij,ij->i", a, normal)
+    # Seen along a direction the triangles are flat: a point is shaded by one that covers it there and
+    # lies ahead of it. With the points sorted across the view, each triangle meets only those in its strip.
     for d in directions:
-        p, q = np.cross(d, e2), np.cross(e1, d)
-        det = np.einsum("ij,ij->i", e1, p)
-        ok = abs(det) > 1e-9
-        inverse = 1 / np.where(ok, det, 1)
-        u = (origin @ p.T - np.einsum("ij,ij->i", a, p)) * inverse
-        v = (origin @ q.T - np.einsum("ij,ij->i", a, q)) * inverse
-        distance = along * inverse
-        blocked = (ok & (u >= 0) & (v >= 0) & (u + v <= 1) & (distance > .02) & (distance < reach)).any(1)
+        across = np.cross(d, [0, 0, 1] if abs(d[2]) < .9 else [1, 0, 0])
+        across = across / np.linalg.norm(across)
+        frame = np.column_stack([across, np.cross(d, across), d]).astype(np.float64)
+        points, corners = origin @ frame, np.stack([a, a + e1, a + e2], 1) @ frame
+        (x0, y0), (x1, y1), (x2, y2) = (corners[:, k, :2].T for k in range(3))
+        det = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)
+        low, high = corners.min(1), corners.max(1)
+        order = np.argsort(points[:, 0])
+        start, end = np.searchsorted(points[order, 0], low[:, 0]), np.searchsorted(points[order, 0], high[:, 0], "right")
+        use = np.flatnonzero((abs(det) > 1e-9) & (end > start))
+        blocked = np.zeros(len(origin), bool)
+        counts = (end - start)[use]
+        for part in np.split(use, np.searchsorted(np.cumsum(counts), np.arange(4_000_000, counts.sum(), 4_000_000))):
+            n = (end - start)[part]
+            t = np.repeat(part, n)
+            i = order[np.arange(n.sum()) + np.repeat(start[part] - np.cumsum(n) + n, n)]
+            near = (points[i, 1] >= low[t, 1]) & (points[i, 1] <= high[t, 1]) & (points[i, 2] < high[t, 2]) & (points[i, 2] > low[t, 2] - reach)
+            t, i = t[near], i[near]
+            px, py = points[i, 0] - x0[t], points[i, 1] - y0[t]
+            u = (px * (y2 - y0)[t] - py * (x2 - x0)[t]) / det[t]
+            v = (py * (x1 - x0)[t] - px * (y1 - y0)[t]) / det[t]
+            ahead = corners[t, 0, 2] + u * (corners[t, 1, 2] - corners[t, 0, 2]) + v * (corners[t, 2, 2] - corners[t, 0, 2]) - points[i, 2]
+            blocked[i[(u >= 0) & (v >= 0) & (u + v <= 1) & (ahead > .02) & (ahead < reach)]] = True
         weight = np.clip(facing @ d, 0, None) + .15 * d[1]
         lit += weight * ~blocked
         whole += weight
@@ -459,6 +477,8 @@ def score(mesh, spec, survey_path, report):
     model = roof_grid(mesh, survey, {"stripe"})
     has_lidar, has_model = ~np.isnan(lidar) & (lidar > 1.5), np.isfinite(model) & (model > 1.5)
     both = has_lidar & has_model
+    if not both.any():
+        raise SystemExit(f"the model and the survey's roof do not meet: datumM is {spec['placement']['datumM']}, the survey's ground median {survey['groundMedianM']}")
     d = np.where(both, model - np.nan_to_num(lidar), 0)
     # Lidar lands on either side of every edge; judge each cell against the best match one cell away.
     near = np.full(d.shape, np.inf)
@@ -470,7 +490,8 @@ def score(mesh, spec, survey_path, report):
     result = {"cells": int(both.sum()), "medianM": round(float(np.median(e)), 3), "meanAbsM": round(float(abs(e).mean()), 3),
               "p90AbsM": round(float(np.percentile(abs(e), 90)), 3), "within30cm": round(float((abs(e) < .3).mean()), 3),
               "roofMissingFromModelM2": round(float((has_lidar & ~has_model).sum()) * survey["cellM"] ** 2 / max(.05, float(has_lidar[has_model].mean())), 1),
-              "coverage": round(float(both.sum() / max(1, has_lidar.sum())), 3)}
+              "coverage": round(float(both.sum() / max(1, has_lidar.sum())), 3),
+              "sameCellWithin30cm": round(float((abs(d[both]) < .3).mean()), 3)}
     report.mkdir(parents=True, exist_ok=True)
     (report / "fit.json").write_text(json.dumps(result, indent=1))
     rows, columns = np.nonzero(has_lidar & ~has_model)
@@ -483,6 +504,24 @@ def score(mesh, spec, survey_path, report):
         for cells in sorted(spots.values(), key=len, reverse=True)[:12]:
             u, v, h = np.mean(cells, 0)
             print(f"  {len(cells):3d}  u {u:6.1f}  v {v:6.1f}  h {h:4.1f}")
+    # The kinder score forgives anything one cell wide, so a narrow slot can hide in it: name the runs.
+    wrong, seen = both & (abs(d) > .5), np.zeros(d.shape, bool)
+    runs = []
+    for at in zip(*np.nonzero(wrong)):
+        todo, run = [at], []
+        while todo:
+            j, i = todo.pop()
+            if 0 <= j < d.shape[0] and 0 <= i < d.shape[1] and wrong[j, i] and not seen[j, i]:
+                seen[j, i] = True
+                run.append((j, i))
+                todo += [(j + a, i + b) for a in (-1, 0, 1) for b in (-1, 0, 1)]
+        if len(run) >= 5:
+            runs.append(np.array(run))
+    if runs:
+        print("patches more than 0.5 m out in the same cell (cells, u, v, mean error; long thin ones are eaves, steps or slots):")
+        for r in sorted(runs, key=len, reverse=True)[:10]:
+            (v0, u0), (v1, u1) = r.min(0) * survey["cellM"] + (survey["minV"], survey["minU"]), (r.max(0) + 1) * survey["cellM"] + (survey["minV"], survey["minU"])
+            print(f"  {len(r):3d}  u {u0:6.1f} to {u1:6.1f}  v {v0:6.1f} to {v1:6.1f}  {np.mean(d[r[:, 0], r[:, 1]]):+.2f}")
     picture = np.full((*d.shape, 3), 245, np.uint8)
     picture[has_model] = 215
     t = np.clip(near / 1.0, -1, 1)
@@ -501,12 +540,58 @@ def score(mesh, spec, survey_path, report):
     return result
 
 
+def views(mesh, spec, path):
+    """The model from its four corners and from above, flat shaded, for a look without an engine."""
+    from PIL import Image, ImageDraw
+    corners, colours = [], []
+    for name, vertices in mesh.parts.items():
+        if vertices:
+            p = np.array(vertices, float)[:, :3].reshape(-1, 3, 3)
+            corners.append(p)
+            colours.append(np.tile(spec["materials"].get(name, {}).get("color", (.5, .5, .5)), (len(p), 1)))
+    T, C = np.concatenate(corners), np.concatenate(colours)[:, :3]
+    normal = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
+    area = np.linalg.norm(normal, axis=1)
+    T, C, normal = T[area > 1e-9], C[area > 1e-9], normal[area > 1e-9] / area[area > 1e-9][:, None]
+    middle, size = (T.min((0, 1)) + T.max((0, 1))) / 2, np.linalg.norm(np.ptp(T, axis=(0, 1)))
+    wide, high, shots = 900, 560, []
+    for title, turn, tilt in (("from -v, -u", 215, 20), ("from -v, +u", 145, 20), ("from +v, +u", 35, 20), ("from +v, -u", -35, 20), ("from above, -v side", 180, 62), ("from above, +v side", 0, 62)):
+        a, e = math.radians(turn), math.radians(tilt)
+        ahead = -np.array([math.sin(a) * math.cos(e), math.sin(e), math.cos(a) * math.cos(e)])
+        right = np.cross(ahead, (0, 1, 0))
+        right /= np.linalg.norm(right)
+        up, k = np.cross(right, ahead), wide / size
+        x, y, z = (T - middle) @ right * k + wide / 2, high / 2 - (T - middle) @ up * k, (T - middle) @ ahead
+        light = .55 + .45 * np.clip(normal @ (np.array((.4, .8, .45)) / .999 if title.find("+v") > 0 else np.array((-.4, .8, -.45))), 0, 1)
+        picture, depth = np.full((high, wide, 3), .78), np.full((high, wide), np.inf)
+        for n in np.flatnonzero(normal @ ahead < 0):
+            px, py = x[n], y[n]
+            x0, x1, y0, y1 = max(0, int(px.min())), min(wide - 1, int(px.max()) + 1), max(0, int(py.min())), min(high - 1, int(py.max()) + 1)
+            whole = (px[1] - px[0]) * (py[2] - py[0]) - (px[2] - px[0]) * (py[1] - py[0])
+            if abs(whole) < 1e-6 or x1 < x0 or y1 < y0:
+                continue
+            gx, gy = np.arange(x0, x1 + 1)[None], np.arange(y0, y1 + 1)[:, None]
+            s = ((px[1] - gx) * (py[2] - gy) - (px[2] - gx) * (py[1] - gy)) / whole
+            t = ((px[2] - gx) * (py[0] - gy) - (px[0] - gx) * (py[2] - gy)) / whole
+            far = s * z[n, 0] + t * z[n, 1] + (1 - s - t) * z[n, 2]
+            box = np.s_[y0:y1 + 1, x0:x1 + 1]
+            hit = (s >= -1e-6) & (t >= -1e-6) & (s + t <= 1 + 1e-6) & (far < depth[box])
+            depth[box][hit] = far[hit]
+            picture[box][hit] = C[n] * light[n]
+        shot = Image.fromarray((np.clip(picture, 0, 1) * 255).astype(np.uint8))
+        ImageDraw.Draw(shot).text((8, 6), title, fill=(0, 0, 0))
+        shots.append(np.asarray(shot))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(np.vstack([np.hstack(shots[i:i + 2]) for i in (0, 2, 4)])).save(path)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("spec", type=Path)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--survey", type=Path)
     parser.add_argument("--report", type=Path)
+    parser.add_argument("--views", type=Path, help="also draw the model from six sides, as one picture")
     args = parser.parse_args()
     spec = json.loads(args.spec.read_text())
     if spec.get("format") != "golf-building/1":
@@ -522,6 +607,8 @@ def main():
     size = write_glb(mesh, spec, args.out)
     triangles = {k: len(v) // 3 for k, v in mesh.parts.items() if v}
     print(f"{args.out.name}: {sum(triangles.values())} triangles, {size / 1e6:.2f} MB;", ", ".join(f"{k} {n}" for k, n in sorted(triangles.items(), key=lambda q: -q[1])))
+    if args.views:
+        views(mesh, spec, args.views)
     if args.survey:
         print("roof against lidar:", json.dumps(score(mesh, spec, args.survey, args.report or args.out.parent)))
 

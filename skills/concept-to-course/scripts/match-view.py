@@ -2,6 +2,7 @@
 
   match-view.py --work WORK                  every view in pictures.json
   match-view.py --work WORK --view 2         one of them
+  match-view.py --work WORK --view 1 --pixel 640,420   where that pixel lies on the hole
   match-view.py --work WORK --view 2 --keep  also write the trees and outlines measured in it to design.json
 
 Each view lists a few things you can point to in both the picture and the course: the green, a
@@ -31,6 +32,8 @@ ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDe
 ap.add_argument('--work', required=True)
 ap.add_argument('--view', type=int)
 ap.add_argument('--keep', action='store_true')
+ap.add_argument('--no-trees', action='store_true', help='Leave the trees out of the drawing, to see what stands behind them')
+ap.add_argument('--pixel', action='append', default=[], metavar='X,Y[,LEVEL]', help='Say where on the hole this pixel lies: on the ground, at sea level, and at LEVEL if given')
 a = ap.parse_args()
 work = Design(a.work)
 c, t = work.course, Terrain(work)
@@ -135,12 +138,66 @@ def to_level(cam, at, level, reach=2500):
     return cam['x'] + s * d[0] - side * d[1], cam['z'] + s * d[1] + side * d[0], s
 
 
+def frame_tree(cam, q, hole, wide, mix):
+    """A tree beside the camera that frames the view. Its distance cannot be read off the ground it
+    stands on, so every free spot near that line of sight is tried: the tree has to reach the same
+    height in the picture without growing far from the size such a tree is."""
+    eye = np.array([cam['x'], cam['z']])
+    up = min(max(cam['y'] - ground(*eye), 2), 6)
+    if 'from' in q:                                       # frame the view from another tee than the camera's
+        p = where(q['from'], hole)
+        eye = np.array(p[:2]) - lines[hole].heading(lines[hole].locate(*p[:2])[0]) * 8
+    level = ground(*eye) + up
+    f = min(cam['f'], wide / 2 / math.tan(math.radians(27.5)))        # pictures that squeeze the hole still draw what is near through an ordinary lens
+    kind = next((m for m in mix if m.get('species') == q.get('species')), mix[0] if mix else {})
+    tall = q.get('heightM', max(kind.get('heightM', [10, 14])))
+    share = (q['foot'][1] - q['top'][1]) / f              # height over distance: what the eye sees
+    ratio = kind.get('crownOfHeight', .3)
+    off = math.atan((q['foot'][0] - cam['cx']) / f)
+    best = None
+    for turn in np.radians(np.arange(0, 25, 3)):
+        b = cam['heading'] + off + math.copysign(turn, off)
+        for size in np.arange(.7, 1.6, .05):
+            far = tall * size / share
+            x, z = eye + far * np.array([math.sin(b), -math.cos(b)])
+            low = ground(x, z)
+            hh = level - low + far * (cam['horizon'] - q['top'][1]) / f
+            fits = .6 * tall < hh < 1.6 * tall
+            hh = hh if fits else tall * size              # the land here stands too high or low for it: keep its size
+            foot = (level - low) / far - (q['foot'][1] - cam['horizon']) / f        # how far below its place in the picture it stands
+            here, crown = Point(x, z), hh * ratio
+            free = all(polygon_of(g).distance(here) > crown + room for k, room in (('tees', 14), ('greens', 14), ('fairways', 4), ('bunkers', 2)) for g in F[k]) \
+                and all(polygon_of(g).distance(here) > 2 for g in water)
+            cost = abs(math.log(hh / tall)) + 2 * turn + 1.5 * abs(foot) + (not fits)
+            if free and (best is None or cost < best[0]):
+                best = cost, x, z, hh, crown, far
+    if best is None:
+        print(f"  framing tree at {q['foot']}: no room for it beside the tee. Bring the land out there (coast, spots), or leave it out")
+        return None
+    _, x, z, hh, crown, far = best
+    u, w = lines[hole].locate(x, z)
+    print(f"  framing tree: {u:.0f} m along, {w:+.0f} m, {hh:.0f} m tall, {far:.0f} m from the eye")
+    return {'along': round(u, 1), 'side': round(w, 1), 'heightM': round(hh, 1), 'crownRadiusM': round(crown, 1), 'species': q.get('species'), 'why': 'frames the view from the tee'}
+
+
+def wind_from_caps(im, boxes):
+    """Wind over open water from the share of it that is breaking white (Monahan and O'Muircheartaigh 1980)."""
+    white = total = 0
+    for x0, y0, x1, y1 in boxes:
+        hsv = cv2.cvtColor(im[y0:y1, x0:x1], cv2.COLOR_BGR2HSV).astype(float)
+        v, s_ = hsv[..., 2], hsv[..., 1]
+        white += int(((v > 1.6 * np.median(v)) & (v > 120) & (s_ < 110)).sum())
+        total += v.size
+    share = white / max(total, 1)
+    return share, min(20., (share / 3.84e-6) ** (1 / 3.41)) if share > 0 else 2.
+
+
 book = read(work.dir / 'pictures.json')
 lakes = [(polygon_of(f), f['surfaceM']) for f in water if f.get('name') != 'sea']
 sea = t.manifest.get('sea')
 design = work.design
 s = draw.scene(work)
-h_, rgb_ = draw.with_trees(s)
+h_, rgb_ = (s['h'], s['rgb']) if a.no_trees else draw.with_trees(s)
 out = {}
 for i, view in enumerate(book.get('views', [])):
     if a.view and a.view != i + 1:
@@ -158,6 +215,10 @@ for i, view in enumerate(book.get('views', [])):
     line = lines[hole]
     at = line.locate(cam['x'], cam['z'])
     print(f"view {i + 1} ({name}), hole {hole}: camera {at[0]:+.0f} m along, {at[1]:+.0f} to the side, {cam['y'] - ground(cam['x'], cam['z']):.1f} m above the ground, lens {fov:.0f} degrees")
+    for told in a.pixel:
+        u, v_, *level = map(float, told.split(','))
+        for what, p in (('on the ground', to_ground(cam, (u, v_))), *((f'at {q:g} m', to_level(cam, (u, v_), q)) for q in ([sea] if sea is not None else []) + level)):
+            print(f"  pixel {u:.0f},{v_:.0f} {what}: " + ('sky' if p is None else '{:.1f} along, {:+.1f} to the side, {:.0f} m away'.format(*line.locate(p[0], p[1])[:2], p[2])))
     stand = cam['y'] - ground(cam['x'], cam['z'])
     if fov < 45:
         print(f'  the picture draws the hole about {math.tan(math.radians(29)) * 2 * cam["f"] / W:.1f} times shorter than its yardage. Keep the yardage; the foreground will not line up')
@@ -191,10 +252,21 @@ for i, view in enumerate(book.get('views', [])):
         base = seen.get('fairway', next(iter(seen.values())))[1]
         srgb = lambda m: [int(round(255 * (12.92 * q if q <= .0031308 else 1.055 * q ** (1 / 2.4) - .055))) for q in m]
         record['colours'] = {k: {'srgb': srgb(m), 'brightnessToFairway': round(q / base, 2)} for k, (m, q) in seen.items()}
+        if any(q['brightnessToFairway'] > 3.5 or q['brightnessToFairway'] < .1 for q in record['colours'].values()):
+            print('  WARNING the fairway box is far darker or lighter than the rest: it has probably landed on shade or rock. Move it, or use the green')
         print('  brightness against the fairway: ' + ', '.join(f"{k} {q['brightnessToFairway']:g}" for k, q in record['colours'].items()))
+    if view.get('seaBoxes'):
+        share, wind = wind_from_caps(im, view['seaBoxes'])
+        record['sea'] = {'windMps': round(wind, 1), 'whitecaps': round(share, 3)}
+        print(f"  sea: {share:.1%} of it breaks white, a wind of about {wind:.0f} m/s")
     target = next(h for h in design['holes'] if h['number'] == hole)
     grown, shapes = [], []
     for q in view.get('trees', []):                       # foot and top of a tree, and its crown's left and right edge
+        if q.get('frames'):
+            tree = frame_tree(cam, q, hole, W, design.get('planting', {}).get('mix', []))
+            if tree:
+                grown.append({k: v for k, v in tree.items() if v is not None} | {'traced': name})
+            continue
         foot = to_ground(cam, q['foot'])
         if foot is None:
             print(f"  tree at {q['foot']}: that pixel is sky")
@@ -204,7 +276,7 @@ for i, view in enumerate(book.get('views', [])):
         if 'crown' in q:
             tree['crownRadiusM'] = round((q['crown'][1] - q['crown'][0]) * depth / cam['f'] / 2, 1)
         if not 2 <= tree['heightM'] <= 45 or tree.get('crownRadiusM', 5) > 16 or depth < 30:
-            print(f"  tree at {q['foot']}: comes out {tree['heightM']:.0f} m tall {depth:.0f} m away, so it is left out. " + ('Too near the camera to measure in this picture: place it by hand' if depth < 60 else 'Its foot is seen past the crest: mark it a little lower, or place it by hand'))
+            print(f"  tree at {q['foot']}: comes out {tree['heightM']:.0f} m tall {depth:.0f} m away, so it is left out. " + ('Too near the camera to measure on the ground: mark it "frames": true' if depth < 60 else 'Its foot is seen past the crest: mark it a little lower, or place it by hand'))
             continue
         grown.append({k: v for k, v in tree.items() if v is not None})
         print(f"  tree: {tree['along']:.0f} m along, {tree['side']:+.0f} m, {tree['heightM']:.0f} m tall" + (f", crown {2 * tree['crownRadiusM']:.0f} m wide" if 'crown' in q else ''))
@@ -214,12 +286,20 @@ for i, view in enumerate(book.get('views', [])):
         if foot is None or not 30 <= foot[2] <= 900:
             print(f"  rock at {q['foot']}: " + ('that pixel is sky' if foot is None else f'{foot[2]:.0f} m away, ' + ('too near the camera to measure in this picture' if foot[2] < 30 else 'too far to be worth building')))
             continue
-        if not q.get('onLand') and sea is not None and float(t.at(*foot[:2])) > sea + 3 and not any(r.get('traced') == name for r in design.get('land', {}).get('rocks', [])):
+        if not q.get('onLand') and sea is not None and float(t.at(*foot[:2])) > sea + 3:
+            near = [r for r in design.get('land', {}).get('rocks', []) if r.get('traced') == name and r.get('hole') == hole and 'at' in r and math.dist(line.at(*r['at']), foot[:2]) < r['sizeM'] + 4]
+        else:
+            near = True                                    # in the sea, or said to be on land
+        if not near:
             print(f"  rock at {q['foot']}: falls on our land. Correct the coast there first, or say \"onLand\": true")
             continue
         size = (q['across'][1] - q['across'][0]) * foot[2] / cam['f']
+        high = (q['foot'][1] - q['top'][1]) * foot[2] / cam['f']
+        deep, low = min(size, max(8, 1.6 * high)), (sea if not q.get('onLand') and sea is not None else float(t.at(*foot[:2])))
+        # Its top is over its middle, further off than its foot: carry the line of sight on to there.
+        high = max(1, cam['y'] - (cam['y'] - low - high) * (foot[2] + deep / 2) / foot[2] - low)
         u, w = line.locate(*foot[:2])
-        stacks.append({'hole': hole, 'at': [round(u + size / 2, 1), round(w, 1)], 'sizeM': round(size, 1), 'heightM': round((q['foot'][1] - q['top'][1]) * foot[2] / cam['f'], 1), 'traced': name} | ({'onLand': True} if q.get('onLand') else {}))
+        stacks.append({'hole': hole, 'at': [round(u + deep / 2, 1), round(w, 1)], 'sizeM': round(size, 1), 'deepM': round(deep, 1), 'heightM': round(high, 1), 'traced': name} | ({'onLand': True} if q.get('onLand') else {}))
         print(f"  rock: {u:.0f} m along, {w:+.0f} m, {size:.0f} m across, {stacks[-1]['heightM']:.0f} m high")
     for q in view.get('features', []):
         level = None
@@ -270,11 +350,15 @@ for i, view in enumerate(book.get('views', [])):
         env = design.setdefault('environment', {})
         if 'sun' in record:
             env['sun'] = record['sun']
+        if 'sea' in record and record['sea']['windMps'] <= (env.get('sea') or {}).get('windMps', 99):     # the calmest view: surf and glare only add white
+            env['sea'] = record['sea']
+        env['cameras'] = env.get('cameras', {}) | {name: {'x': round(float(cam['x']), 1), 'z': round(float(cam['z']), 1), 'heightM': round(float(cam['y']), 1), 'bearingDeg': round(math.degrees(cam['heading']) % 360, 1),
+                                                          'downDeg': round(math.degrees(math.atan((H / 2 - cam['horizon']) / cam['f'])), 1), 'verticalFovDeg': round(math.degrees(2 * math.atan(H / 2 / cam['f'])), 1), 'aspect': round(W / H, 3)}}
         if 'colours' in record:
             env['colours'] = env.get('colours', {}) | record['colours']
         if 'skyline' in record:                           # each view fills in its own part of the horizon
             b0, b1 = record['skyline'][0][0], record['skyline'][-1][0]
-            env['skyline'] = sorted([q for q in env.get('skyline', []) if (q[0] - b0) % 360 > (b1 - b0) % 360] + record['skyline'])
+            env['skyline'] = sorted([q for q in env.get('skyline', []) if (q[0] - b0 + 3) % 360 > (b1 - b0) % 360 + 6] + record['skyline'])
     # Does the line of play still run down the fairway?
     strip = next((np.array([line.at(*p) for p in k['outline']]) for k in shapes if k['kind'] == 'fairways'), None)
     if strip is not None:

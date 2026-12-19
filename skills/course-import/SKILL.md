@@ -24,6 +24,11 @@ Sources outside the United States, and how to choose between sources anywhere:
 
 ## Steps
 
+**Taking over a folder someone else started?** The work is in `course.json` (absent: step 3
+is next) and `review/` (a missing sheet means that step has not run). Run
+`python get-imagery.py --work WORK --check` before anything else: it corrects dates and pixel
+sizes that disagree with the files, which would mislead every step that asks for the newest.
+
 **1. Find the course.** Check the address before pinning; clubs share names. One
 property can hold several courses: search for the club, resort or park.
 ```
@@ -51,16 +56,18 @@ python draw-course.py --work WORK
 If the property holds more than one course the script lists every route and
 stops. Choose with `--course TEXT` (or `--named-holes`, `--skip-holes`), name the
 result with `--title`, and add `--only-this-course` unless the user wants the others'
-greens and bunkers too. Compare
-pars and yards with the club's scorecard now: a wrong routing spoils
+greens and bunkers too. That drops mown ground and sand only: the others' paths, ponds and
+woods stay as scenery, and so do practice greens and the range, with `hole: null`. `--skip-features ID,ID`
+removes any you don't want. Compare pars and yards with the club's scorecard now: a wrong routing spoils
 everything after it. Read `review/course.png` as well.
 
 **4. Trace the bunkers** to the photographed sand.
 ```
 python trace-bunkers.py --work WORK --images BEST_SAND,SECOND
 ```
-Read every `review/bunkers-N.png`. Yellow should follow the sand. Where it cuts
-round a tree or its shadow, rerun with `--keep-mapped ID,ID`. Pink is sand the map
+Leave out any date that shows covered or snowed-over bunkers, even the newest. Read every `review/bunkers-N.png`. Yellow should follow the sand. Where it cuts
+round a tree or its shadow, rerun with `--use ID=SECOND` if that date shows the whole edge,
+or `--keep-mapped ID,ID`. Decide on all of them, then rerun once. Pink is sand the map
 does not have: pass the real bunkers to `--add ID,ID`.
 
 **5. Clean the fairway edges.** `python clean-fairways.py --work WORK`
@@ -71,7 +78,10 @@ python add-buildings.py --work WORK
 python find-trees.py --work WORK --still-standing NEWEST,OTHER
 ```
 Read `review/trees-NAME.png`: red circles should sit on bare ground, green on
-canopy. If not, set `--canopy-below`.
+canopy. Pale trees circled red? Raise `--canopy-below` by 10 from the value it printed until
+most turn green; stop, or step back, when circles on bare turf turn green too. Tall crowns
+lean a few metres off their circles in a photograph. Each tree is judged by the first image
+that covers it. Take out single trees you can see are gone with `--drop=X,Z`, repeated.
 
 **8. Ground beds under the trees**, only if photographs show them (pine straw,
 bark, leaf litter): `python add-forest-floor.py --work WORK --cover "pine straw"`
@@ -85,11 +95,13 @@ For the clubhouse, and any building players would recognise, use the
 **10. Distant land** for the horizon, if wanted: `python get-surroundings.py --work WORK`
 
 **11. Check.** `python check-course.py --work WORK --card card.json`
-Fix every error. Then go round the course with
-`python draw-course.py --work WORK --hole N --trees` and the list in
+Fix every error, and look into the open questions; close the ones you can in `settled.json`
+(`check-course.py --help`). Then go round the course with
+`python draw-course.py --work WORK --holes --trees` (six to a sheet; `--hole N` for one) and the list in
 [review](references/review.md).
 
-**12. Export.** `python export-course.py --work WORK --out OUT`
+**12. Export.** `python export-course.py --work WORK --out OUT`. For Unity or another
+engine with square terrains add `--raw 2049`, which also prints the import settings.
 The files and every field: [course format](references/course-format.md).
 
 To correct something, rerun its step: each one starts from the mapped original,
@@ -106,6 +118,8 @@ everything from step 4 again.
   elevation model cannot give putting-green contours finer than its grid.
 - **Say which date each thing is from.** Ground, trees and sand usually come from
   different years. Where the course was rebuilt in between, say so in the notes.
+- **If the user rules out a source**, such as web photographs, do the step with what is left
+  (an aerial can be the evidence in `details.json`), or skip it and say what stays unknown.
 - **Credit the sources.** Map outlines are OpenStreetMap data under the ODbL.
   `SOURCES.md` carries the notice; keep it with the data.
 

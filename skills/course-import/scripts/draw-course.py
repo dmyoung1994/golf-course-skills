@@ -1,13 +1,16 @@
 """Draw course.json over an aerial, to check it by eye.
 
-  draw-course.py --work WORK [--image NAME[,NAME]] [--hole 12] [--trees] [--out FILE.png]
+  draw-course.py --work WORK [--image NAME[,NAME]] [--hole 12 | --holes] [--trees] [--out FILE.png]
 
 Images are layered in the order given (default: newest first), so a part-covered date is filled
-in from the others. Whole course by default. --hole crops to one hole at full image resolution.
+in from the others. Whole course by default. --hole crops to one hole at full image resolution;
+--holes draws every hole and puts six on a sheet, review/holes-N.png.
 Greens red, tees blue, fairways green, bunkers yellow, water cyan, cart paths white,
 beds brown, buildings orange, trees magenta, routes white with hole numbers.
 """
 import argparse
+import subprocess
+import sys
 
 import cv2
 import numpy as np
@@ -21,11 +24,32 @@ ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDe
 ap.add_argument('--work', required=True)
 ap.add_argument('--image')
 ap.add_argument('--hole', type=int)
+ap.add_argument('--holes', action='store_true')
 ap.add_argument('--trees', action='store_true')
 ap.add_argument('--out')
 a = ap.parse_args()
 work = Work(a.work)
 course = work.course
+if a.holes:
+    tiles = []
+    for h in course['holes']:
+        out = work.review / f"hole-{h['number']:02d}.png"
+        subprocess.run([sys.executable, __file__, '--work', a.work, '--hole', str(h['number']), '--out', str(out), *(['--image', a.image] if a.image else []), *(['--trees'] if a.trees else [])], check=True, stdout=subprocess.DEVNULL)
+        view = cv2.imread(str(out))
+        if view.shape[0] > view.shape[1]:                 # lie tall ones down, so they fill the sheet
+            view = cv2.rotate(view, cv2.ROTATE_90_CLOCKWISE)
+        k = min(1000 / view.shape[1], 560 / view.shape[0])
+        view = cv2.resize(view, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
+        tile = np.zeros((600, 1010, 3), np.uint8)
+        tile[35:35 + view.shape[0], 5:5 + view.shape[1]] = view
+        cv2.putText(tile, f"hole {h['number']}  par {h['par']}  {h['lengthM']:.0f} m", (8, 25), cv2.FONT_HERSHEY_SIMPLEX, .7, (255, 255, 255), 2, cv2.LINE_AA)
+        tiles.append(tile)
+    while len(tiles) % 2:
+        tiles.append(np.zeros_like(tiles[0]))
+    rows = [np.hstack(tiles[i:i + 2]) for i in range(0, len(tiles), 2)]
+    for i in range(0, len(rows), 3):
+        cv2.imwrite(str(work.review / f'holes-{i // 3 + 1}.png'), np.vstack(rows[i:i + 3]))
+    raise SystemExit(f'{len(course["holes"])} holes on {work.review}/holes-*.png, and each alone as hole-NN.png')
 names = a.image.split(',') if a.image else sorted(work.images(), key=lambda k: work.images()[k]['date'], reverse=True)
 path, _ = work.image(names[0] if names else None)
 F, b = course['features'], course['bounds']

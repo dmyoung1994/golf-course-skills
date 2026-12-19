@@ -259,6 +259,28 @@ class Course(unittest.TestCase):
         keys = set(self.c) | set(self.c['holes'][0]) | set(self.F) | set(self.c['trees'][0]) | set(self.c['buildings'][0]) | set(self.c['frame']) - {'axes', 'toProjected'}
         self.assertEqual([k for k in sorted(keys) if f'`{k}`' not in page and k not in ('id',)], [])
 
+    def test_settled_questions_leave_the_open_list(self):
+        (self.work / 'settled.json').write_text(json.dumps({'have no depth': 'left for the greenkeeper'}))
+        try:
+            run('check-course', '--work', self.work, ok=False)
+            found = json.loads((self.work / 'check.json').read_text())
+        finally:
+            (self.work / 'settled.json').unlink()
+            run('check-course', '--work', self.work, ok=False)
+        self.assertTrue(found['settled'])
+        self.assertFalse([q for q in found['openQuestions'] if 'have no depth' in q])
+
+    def test_square_terrain_for_game_engines(self):
+        out = self.work / 'square'
+        run('export-course', '--work', self.work, '--out', out, '--raw', 129)
+        c = json.loads((out / 'course.json').read_text())
+        raw, b = c['elevation']['raw'], c['bounds']
+        z = np.fromfile(out / 'terrain.raw', '<u2').reshape(129, 129) / 65535 * raw['sizeM'][1] + raw['lowestM']
+        with rasterio.open(out / 'elevation.tif') as s:
+            for row, col in ((20, 30), (64, 64), (100, 90)):      # first row in the south
+                x, south = b['minX'] + col / 128 * raw['sizeM'][0], b['maxZ'] - row / 128 * raw['sizeM'][2]
+                self.assertAlmostEqual(z[row, col], next(s.sample([(E0 + x, N0 - south)]))[0], delta=.5)
+
 
 if __name__ == '__main__':
     unittest.main()

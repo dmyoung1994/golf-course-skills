@@ -21,7 +21,7 @@ from shapely import distance, points as as_points
 from shapely.geometry import LineString, box
 from shapely.ops import unary_union
 
-from design_lib import Design, Line, extent, noise, on_site, polygon, read, rounded, smoothstep, write
+from design_lib import Design, Line, extent, noise, on_site, polygon, read, rock_shape, rounded, smoothstep, write
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument('--work', required=True)
@@ -176,10 +176,14 @@ small = {'dunes': .55, 'heath': .25, 'mountain': .4, 'mesa': .3}.get(style, .15)
 h += small * noise(rng, (fr // 4 + 1, fc // 4 + 1), 28 / (4 * cell)).repeat(4, 0).repeat(4, 1)[:fr, :fc] if cell > 2 else \
     small * ndimage.zoom(noise(rng, (fr // 4 + 2, fc // 4 + 2), 7 / cell), 4, order=1)[:fr, :fc]
 if coast:
+    cliff = np.full((fr, fc), float(coast.get('cliffM', 14)))
+    for s in coast.get('land', []) if traced is not None else []:
+        if isinstance(s, dict) and 'cliffM' in s:         # an island or headland with cliffs of its own height
+            cliff = np.where(shore(ring(s)) > -6, float(s['cliffM']), cliff)
     d = (grid(inland, 1) if traced is None else traced) + 2.5 * ndimage.zoom(noise(rng, (fr // 4 + 2, fc // 4 + 2), 8 / cell), 4, order=1)[:fr, :fc]
     bed = np.maximum(d * coast.get('shelf', .06), -coast.get('seaDepthM', 12))
     if coast.get('shore', 'beach') == 'cliff':
-        top = coast.get('cliffM', 14)
+        top = cliff
         h = np.where(d > 0, (top + h * .9) * (.12 + .88 * smoothstep(d / (top * .8))), bed)
     else:
         h = np.where(d > 0, d * .03 + (h + 1) * smoothstep(d / 90), bed)
@@ -192,20 +196,25 @@ if spots:                                             # bend the ground to heigh
     put = lambda f: ndimage.map_coordinates(f, [(at[:, 1] - z0) / cell, (at[:, 0] - x0) / cell], order=1, mode='nearest')
     want = np.array([s['heightM'] for s in spots], float)
     reach = np.array([s.get('reachM', 90) for s in spots], float)
-    smooth = ndimage.gaussian_filter(h, 10 / cell)
-    miss = want - put(smooth)
+    dry = (d > 0).astype(float) if coast else np.ones_like(h)
+    round_about = lambda f, m: (put(ndimage.gaussian_filter(f * dry, m / cell)) / np.maximum(put(ndimage.gaussian_filter(dry, m / cell)), .05))    # land only: beside a cliff the sea would drag it down
+    miss = want - round_about(h, 10)
     k = np.exp(-(np.hypot(*(at[:, None] - at[None]).transpose(2, 0, 1)) / reach) ** 2)
     pull = np.linalg.solve(k + 1e-3 * np.eye(len(at)), miss)
     low = slice(None, None, max(1, int(4 / cell)))
     bend = sum(p * np.exp(-((gx_[low, low] - x) ** 2 + (gz_[low, low] - z) ** 2) / r ** 2) for p, (x, z), r in zip(pull, at, reach))
     bend = cv2.resize(bend, (fc, fr), interpolation=cv2.INTER_CUBIC)
-    ramp = (smoothstep(d / (coast.get('cliffM', 14) * .8 if coast.get('shore') == 'cliff' else 60)) if coast else 1)
+    ramp = (smoothstep(d / (cliff * .8 if coast.get('shore') == 'cliff' else 60)) if coast else 1)
     h = np.where(bend < 0, np.maximum(h + bend, np.minimum(h, 1.5)) if coast else h + bend, h + bend * ramp)    # lowered ground takes its cliff edge down with it
+    for s, asked, got in zip(spots, want, round_about(h, 3)):
+        if abs(asked - got) > 2:
+            print(f"spot at {s.get('at') or [s['along'], s.get('side', 0)]}" + (f" on hole {s['hole']}" if 'hole' in s else '') + f": asked for {asked:.1f} m, the ground there is {got:.1f}" + (': close to a cliff edge, which keeps its own height' if coast and got < asked else ''))
 for r_ in L.get('rocks', []):                         # stacks and outcrops, as rough ground; an engine may put rock models on them
-    s = polygon(rounded(on_site(r_, lines), True, 1)) if 'outline' in r_ else as_points(*(lines[r_['hole']].at(*r_['at']) if 'hole' in r_ else r_['at'])).buffer(r_['sizeM'] / 2)
+    s = rock_shape(r_, lines)
     far = shore(s)
     span = max(1.5, float(far.max()))
-    rough = ndimage.zoom(noise(rng, (fr // 3 + 2, fc // 3 + 2), 5 / cell), 3, order=1)[:fr, :fc]
+    own = np.random.default_rng([seed, int(abs(s.centroid.x) * 10), int(abs(s.centroid.y) * 10)])    # its roughness stays the same when others come and go
+    rough = ndimage.zoom(noise(own, (fr // 3 + 2, fc // 3 + 2), 5 / cell), 3, order=1)[:fr, :fc]
     foot = np.median(h[(far > -3) & (far < 1)]) if ((far > -3) & (far < 1)).any() else h.min()
     if sea_level is not None and not r_.get('onLand'):    # it rises from the water, even where it leans on the shore
         foot = sea_level

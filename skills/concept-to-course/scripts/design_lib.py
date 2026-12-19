@@ -122,6 +122,17 @@ def on_site(spec, lines, key='outline'):
     return [lines[spec['hole']].at(*p) for p in spec[key]] if 'hole' in spec else spec[key]
 
 
+def rock_shape(spec, lines):
+    """A rock's outline: given, or an oval "sizeM" across the view and "deepM" along it."""
+    if 'outline' in spec:
+        return polygon(rounded(on_site(spec, lines), True, 1))
+    a = np.linspace(0, 2 * math.pi, 32, endpoint=False)
+    oval = np.column_stack([np.cos(a) * spec.get('deepM', spec['sizeM']) / 2, np.sin(a) * spec['sizeM'] / 2])
+    if 'hole' in spec:
+        return polygon(lines[spec['hole']].place(oval, *spec['at'], 0))
+    return polygon(oval[:, ::-1] + np.array(spec['at'], float))
+
+
 def extent(design):
     """Centre and size of the property: as given, or a margin round the holes."""
     L = design['land']

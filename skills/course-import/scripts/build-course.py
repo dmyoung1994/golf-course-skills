@@ -253,7 +253,8 @@ for h in holes:
 for kind, reach in (('bunkers', 65), ('fairways', 40), ('water', 60)):
     for f in feats[kind]:
         shape = Polygon(f['outline'])
-        d = [line.distance(shape) if kind != 'fairways' else -line.intersection(shape).length or line.distance(shape) for line in lines + others]
+        own = {g['hole']: Polygon(g['outline']).distance(shape) for g in feats['greens'] if g.get('hole')} if kind == 'bunkers' else {}
+        d = [min(line.distance(shape), own.get(holes[j]['number'], 1e9) if j < len(holes) else 1e9) if kind != 'fairways' else -line.intersection(shape).length or line.distance(shape) for j, line in enumerate(lines + others)]
         j = int(np.argmin(d))
         f['hole'] = holes[j]['number'] if j < len(holes) and d[j] <= reach else None
 for kind in ('tees', 'greens', 'bunkers', 'fairways'):

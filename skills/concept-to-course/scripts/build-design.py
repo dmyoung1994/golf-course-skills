@@ -21,7 +21,7 @@ from shapely import contains_xy, distance, points
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
-from design_lib import Design, Line, largest, noise, on_site, polygon, read, rounded, smoothstep, write
+from design_lib import Design, Line, largest, noise, on_site, polygon, read, rock_shape, rounded, smoothstep, write
 from course_lib import AREAS, FORMAT, LINES, note_source, polygon_of, set_outline
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -209,7 +209,7 @@ for h in HOLES:
         aim = np.array(line.at(30)) - np.array([s.centroid.x, s.centroid.y])
         aim = aim / max(np.hypot(*aim), 1e-6)
         pad = level - .01 * ((X - s.centroid.x) * aim[0] + (Z - s.centroid.y) * aim[1])
-        reach = np.clip(np.abs(pad - H[at]) * 4.5, 4, 25)
+        reach = np.clip(np.abs(pad - H[at]) * 4.5, 4, max(4.5, min(25, t.get('bankM', 25))))
         w = smoothstep(1 - (d - 1) / reach)
         H[at] = H[at] * (1 - w) + pad * w
 TOWARD = {'front': 180, 'back': 0, 'right': 90, 'left': 270}
@@ -301,7 +301,7 @@ for k, (w, s, host) in enumerate(wet):
     add('water', name, s, name=w.get('name'), hole=host['number'] if host else nearest if lines[nearest].shape.distance(s) < 60 else None, surfaceM=level, depthM=deep, depthStatus='carved in the elevation', why=w.get('why'))
 
 for k, q in enumerate(D.get('land', {}).get('rocks', [])):  # already in the ground's shape; listed so an engine can dress them
-    s = polygon(rounded(on_site(q, lines), True, 1)) if 'outline' in q else Point(lines[q['hole']].at(*q['at']) if 'hole' in q else q['at']).buffer(q['sizeM'] / 2)
+    s = rock_shape(q, lines)
     F.setdefault('rocks', [])
     add('rocks', q.get('id', f'rock-{k + 1}'), s, hole=q.get('hole'), heightM=q['heightM'])
 
@@ -495,9 +495,13 @@ if D.get('cartPaths', True):
             if g.geom_type == 'LineString' and 1 < g.length < 90:
                 add('bridges', f'hole-{n}-bridge-{k + 1}', g.buffer(1.6, cap_style=2).union(LineString([g.interpolate(0), g.interpolate(g.length)]).buffer(1.6, cap_style=3)).convex_hull if g.length < 25 else g.buffer(1.7), hole=n)
 
-played = unary_union([polygon_of(f) for k in ('tees', 'greens', 'fairways', 'bunkers') for f in F[k]] + [q.shape for q in lines.values()]).buffer(70).bounds
+played = unary_union([polygon_of(f) for k in ('tees', 'greens', 'fairways', 'bunkers') for f in F[k]] + [q.shape for q in lines.values()]).buffer(D.get('boundsM', 70)).bounds
 gmax = (X0 + (H.shape[1] - 1) * cell, Z0 + (H.shape[0] - 1) * cell)
 bounds = {'minX': max(math.ceil(X0 + 2), math.floor(played[0])), 'minZ': max(math.ceil(Z0 + 2), math.floor(played[1])), 'maxX': min(math.floor(gmax[0] - 2), math.ceil(played[2])), 'maxZ': min(math.floor(gmax[1] - 2), math.ceil(played[3]))}
+
+outside = [f['id'] for f in F.get('rocks', []) if not box(bounds['minX'], bounds['minZ'], bounds['maxX'], bounds['maxZ']).intersects(polygon_of(f))]
+if outside:
+    warnings.append(f"{', '.join(outside)} lie outside the exported area, so they are listed but not in its rasters: raise boundsM ({D.get('boundsM', 70)}) if you want them")
 
 # 9. Planting.
 trees = []
@@ -619,6 +623,48 @@ if not a.no_trees:
             if s.area > 500:
                 add('woods', f'wood-{len(F["woods"]) + 1}', s)
 
+# 9b. What covers the ground between holes: bare rock where it is steep, low scrub in drifts.
+room = unary_union([polygon_of(f).buffer(r) for k, r in (('tees', 3), ('greens', 6), ('fairways', 3), ('bunkers', 1.5), ('sand', 1), ('flowerBeds', 1), ('drivingRange', 2)) for f in F[k]]
+                   + [polygon_of(f).buffer(.3) for f in F['water']] + [polygon_of(b).buffer(3) for b in buildings] + [LineString(f['line']).buffer(f['widthM'] / 2 + .8) for f in F['cartPaths'] + F['streams']])
+x0, z0, x1, z1 = bounds['minX'], bounds['minZ'], bounds['maxX'], bounds['maxZ']
+step = 2.0
+X, Z = np.meshgrid(np.arange(x0 + step / 2, x1, step), np.arange(z0 + step / 2, z1, step))
+look = lambda field: ndimage.map_coordinates(field, [(Z - Z0) / cell, (X - X0) / cell], order=1, mode='nearest')
+h2, steep = look(H), look(np.hypot(*np.gradient(ndimage.gaussian_filter(H, 1.2 / cell), cell)))
+open_ground = ~contains_xy(room, X, Z) & ((h2 > sea + .3) if sea is not None else True)
+
+
+def patches(mask, least):
+    """Outlines of the mask's patches of at least `least` square metres, corners rounded."""
+    for g, _ in raster_shapes(mask.astype(np.uint8), mask=mask, transform=Affine(step, 0, x0, 0, step, z0)):
+        s = polygon_of({'outline': g['coordinates'][0][:-1], 'inner': [r[:-1] for r in g['coordinates'][1:]]}).buffer(step).buffer(-1.6 * step).buffer(.8 * step).difference(room)
+        for q in getattr(s, 'geoms', [s]):
+            if q.geom_type == 'Polygon' and q.area >= least:
+                yield q.simplify(.4)
+
+
+rocky = ndimage.binary_closing(steep > math.tan(math.radians(D.get('rockAboveDeg', 38)))) & open_ground
+for s in patches(rocky, 40):
+    inside_ = contains_xy(s, X, Z)
+    if not inside_.any() or np.ptp(h2[inside_]) < 3:
+        continue
+    gz_, gx_ = np.gradient(h2, step)
+    add('cliffs', f'cliff-{len(F.setdefault("cliffs", [])) + 1}', s, heightM=round(float(np.ptp(h2[inside_])), 1),
+        facesDeg=round(math.degrees(math.atan2(-gx_[inside_].mean(), gz_[inside_].mean())) % 360))
+S = {'cover': {'heath': .3, 'dunes': .2, 'desert': .15, 'forest': .2, 'prairie': .05}.get(P.get('ground') or D.get('land', {}).get('style'), 0), 'heightM': [.4, 1.2], 'patchM': 14} | (P.get('scrub') or {})
+thick = np.full(X.shape, float(S['cover']))
+for s in S.get('areas', []):
+    host = next((h for h in HOLES if h['number'] == s.get('hole')), None)
+    shape = placed(host, {'size': [60, 25]} | s, None, origin_of(host, s)) if host else polygon(rounded(s['outline']))
+    thick = np.where(contains_xy(shape, X, Z), s.get('cover', .7), thick)
+if thick.max() > 0:
+    r = np.random.default_rng(int(D.get('seed', 1)) + 17)
+    drift = noise(r, X.shape, S['patchM'] / step) + .6 * noise(r, X.shape, S['patchM'] * 4 / step)
+    ranked = np.argsort(np.argsort(drift, axis=None)).reshape(X.shape) / X.size
+    for s in patches((ranked > 1 - thick) & open_ground & ~rocky, 10):
+        lo, hi = S['heightM']
+        add('scrub', f'scrub-{len(F.setdefault("scrub", [])) + 1}', s, heightM=round(float(lo + (hi - lo) * r.beta(2, 2)), 2), species=S.get('species'))
+
 # 10. Write it all down.
 site = read(work.site_file) if work.site_file.exists() else {}
 src = land.manifest['source']
@@ -628,12 +674,15 @@ for h in HOLES:
     holes.append({'number': n, 'name': h.get('name'), 'par': h.get('par'), 'strokeIndex': h.get('strokeIndex'), 'id': f'hole-{n}', 'route': [[round(float(x), 2), round(float(z), 2), height(x, z)] for x, z in h['route']],
                   'lengthM': round(LineString(h['route']).length, 1), 'green': f'hole-{n}-green', 'tees': [f['id'] for f in sorted((f for f in F['tees'] if f['hole'] == n), key=lambda f: -f['toGreenM'])], 'idea': h.get('idea')})
     holes[-1] = {k: v for k, v in holes[-1].items() if v is not None or k in ('name', 'strokeIndex')}
+env = dict(D.get('environment', {}))
+if 'windMps' in (env.get('sea') or {}):                   # a sea the wind has had time to raise (Pierson-Moskowitz), less near a shore
+    env['sea'] = {'waveHeightM': round(min(8, .16 * env['sea']['windMps'] ** 2 / 9.81), 1)} | env['sea']
 course = {'format': FORMAT, 'kind': 'designed', 'name': D['name'], 'address': site.get('address'), 'par': sum(h['par'] for h in holes), 'lengthM': round(sum(h['lengthM'] for h in holes), 1),
           'frame': {'crs': site.get('crs'), 'verticalCrs': src['verticalCrs'], 'originEasting': site.get('originEasting', 0), 'originNorthing': site.get('originNorthing', 0), 'originLonLat': site.get('originLonLat'),
                     'axes': 'metres; x east, z south, heights up', 'toProjected': 'easting = originEasting + x; northing = originNorthing - z'},
           'bounds': bounds, 'holes': holes, 'walks': [{'from': p['number'], 'to': q['number'], 'line': [p['route'][-1], q['route'][0]], 'status': 'straight line'} for p, q in zip(holes, holes[1:])],
           'features': F, 'trees': trees, 'buildings': buildings, 'models': [], 'carved': ['bunkers', 'water', 'streams'],
-          'environment': {k: {'value': v, 'evidence': 'design.json', 'confidence': 'designed'} for k, v in D.get('environment', {}).items()}}
+          'environment': {k: {'value': v, 'evidence': 'design.json', 'confidence': 'designed'} for k, v in env.items()}}
 pictures = sorted({str(q['traced']) for h in HOLES for k in ('bunkers', 'tees', 'trees', 'fairway') for q in (h.get(k) if isinstance(h.get(k), list) else []) if q.get('traced')} | {str(h['green']['traced']) for h in HOLES if h.get('green', {}).get('traced')})
 note_source(course, 'design', what='routing, every golf feature, planting and buildings', source='original design' + (', read from ' + ', '.join(pictures) if pictures else ''), licence=D.get('licence', 'whoever made it decides; none stated'))
 note_source(course, 'elevation', what='the ground before it was shaped', source=src['label'], url=src['location'], date=src['collected'], licence=src['license'])

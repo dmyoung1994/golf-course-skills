@@ -136,9 +136,22 @@ class Concept(unittest.TestCase):
         w = Path(self.temp.name) / 'example'
         shutil.copytree(ROOT / 'examples/pacific-headlands', w)
         for step in ('make-land', 'build-design', 'match-view'):
-            run(step, '--work', w)
+            said = run(step, '--work', w)
         for n, view in json.loads((w / 'match.json').read_text()).items():
             self.assertLess(np.median([p['pixelsOff'] for p in view['points']]) / 1448, .04, f'view {n}')
+        self.assertEqual(said.count('framing tree: '), 4)                          # none is left without a place
+        found = json.loads((w / 'match.json').read_text())
+        self.assertTrue(all(8 < v['sea']['windMps'] < 20 for v in found.values()))    # whitecaps in the art: a strong breeze to a gale
+        course = json.loads((w / 'course.json').read_text())
+        F = course['features']
+        self.assertGreater(course['environment']['sea']['value']['waveHeightM'], 1)
+        self.assertGreater(max(f['heightM'] for f in F['cliffs']), 8)
+        scrub = [Polygon(f['outline'], f.get('inner', [])) for f in F['scrub']]
+        self.assertGreater(sum(p.area for p in scrub), 10000)
+        self.assertTrue(all(p.is_valid for p in scrub))
+        for f in F['tees'] + F['greens'] + F['fairways'] + F['bunkers']:
+            golf = Polygon(f['outline']).buffer(0)
+            self.assertFalse(any(p.intersection(golf).area > .1 for p in scrub), f['id'])
 
     def ground(self):
         sys.path.insert(0, str(IMPORT))

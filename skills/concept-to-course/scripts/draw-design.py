@@ -21,8 +21,8 @@ from shapely.geometry import LineString
 from design_lib import Design, Line
 from course_lib import Terrain
 
-ORDER = ('rough', 'woods', 'forestFloor', 'drivingRange', 'fairways', 'flowerBeds', 'sand', 'water', 'cartPaths', 'tees', 'greens', 'bunkers', 'bridges', 'buildings')
-PAINT = {'ground': (126, 134, 84), 'rough': (92, 126, 62), 'woods': (84, 92, 56), 'forestFloor': (128, 98, 66), 'drivingRange': (110, 150, 74), 'fairways': (112, 162, 74), 'flowerBeds': (196, 96, 140),
+ORDER = ('scrub', 'cliffs', 'rough', 'woods', 'forestFloor', 'drivingRange', 'fairways', 'flowerBeds', 'sand', 'water', 'cartPaths', 'tees', 'greens', 'bunkers', 'bridges', 'buildings')
+PAINT = {'scrub': (92, 100, 62), 'cliffs': (122, 104, 88), 'ground': (126, 134, 84), 'rough': (92, 126, 62), 'woods': (84, 92, 56), 'forestFloor': (128, 98, 66), 'drivingRange': (110, 150, 74), 'fairways': (112, 162, 74), 'flowerBeds': (196, 96, 140),
          'sand': (214, 198, 156), 'water': (58, 104, 132), 'cartPaths': (188, 182, 170), 'tees': (124, 176, 84), 'greens': (142, 194, 98), 'bunkers': (236, 226, 200), 'bridges': (150, 116, 84), 'buildings': (188, 176, 160)}
 NATIVE = {'dunes': (166, 154, 104), 'heath': (134, 112, 84), 'desert': (196, 164, 120), 'prairie': (164, 150, 92), 'forest': (84, 98, 56)}
 
@@ -44,7 +44,7 @@ def scene(work, q=.5):
     to = lambda ring: np.round((np.array([p[:2] for p in ring], float) - [x0, z0]) / q * 16 - 8).astype(np.int32)
     for kind in ORDER:
         mask = np.zeros((nz, nx), np.uint8)
-        for f in c['buildings'] if kind == 'buildings' else c['features'][kind]:
+        for f in c['buildings'] if kind == 'buildings' else c['features'].get(kind, []):
             if 'line' in f:
                 cv2.polylines(mask, [to(f['line'])], False, 1, max(1, round(f['widthM'] / q)), shift=4)
             else:
