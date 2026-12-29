@@ -46,6 +46,7 @@ x east and y north.
 | `sources` | what came from where, with date and licence |
 | `kind` | `designed` for a course made by concept-to-course; absent for a real one |
 | `carved` | kinds whose depth is already cut into the elevation, so do not carve them again |
+| `changes` | what was altered since the surveys, each with `date`, `evidence`, `confidence` and perhaps `goodToM`; absent if nothing was |
 | `openQuestions` | what is known to be missing or unproven |
 
 A hole: `number`, `name`, `par`, `strokeIndex`, `lengthM`, `route` (points
@@ -64,7 +65,7 @@ between runs, and a `status` saying how its shape was established.
 | `greens` | area | `hole`, `pin` `[x, z, height]`, `pinStatus`, `elevationM` |
 | `fairways` | area | `hole`, `edge` (mapped or smoothed), `elevationM` |
 | `rough` | area | only where mapped; elsewhere assume rough inside `bounds` |
-| `bunkers` | area | `hole`, `elevationM` (middle of the sand), `depthM`, `depthStatus`, `face` and `lip` if recorded, `noSandIn` naming the newest photograph if it shows none |
+| `bunkers` | area | `hole`, `elevationM` (middle of the sand), `depthM`, `depthStatus`, `face`, `lip` and `kind` (`waste` for sand with trees in it) if recorded, `noSandIn` naming the newest photograph if it shows none |
 | `water` | area | `hole`, `surfaceM` (water level), `depthM`, `depthStatus`, `sloping` `[low, high]` if it is not level |
 | `streams` | line | `widthM`, `widthStatus` |
 | `cartPaths`, `roads` | line | `widthM`, `widthStatus`, `surface`, `bridge`, and `class` for roads |
@@ -78,6 +79,9 @@ between runs, and a `status` saying how its shape was established.
 A designed course also has `pins` (more hole locations) and `pinnableShare` on greens, `kind`
 and `why` on bunkers, `surfaceM` on streams, and `species` on trees.
 
+A feature altered since the surveys has `changed`, its part of that list, and perhaps `groundByM`: how much
+the ground there was raised (or lowered, below zero). The elevation files do not include it.
+
 `hole` is `null` for practice ground and for another course on the same property.
 A `null` value always has a status beside it saying why it is unknown.
 
@@ -87,7 +91,8 @@ Where features overlap, the one later in `surfaces.legend` lies on top.
 
 A tree: `x`, `z`, `groundM`, `heightM`, `crownRadiusM`, `shape` (`conical`,
 `rounded` or `unknown`), `inBounds`, and `checked`, the date of the photograph it was
-last seen in. Position is the top of the crown. Trees out of bounds are scenery.
+last seen in. A tree with a `status` was not measured one by one: "inferred" ones fill canopy the lidar
+saw but could not tell apart, "changed" ones were planted since. Position is the top of the crown. Trees out of bounds are scenery.
 
 A building: `outline`, `baseM` (lowest ground under it), `heightM`,
 `heightStatus`, `roofRgb`, `onProperty`, `use`, `name`. If it has a `model`, draw that

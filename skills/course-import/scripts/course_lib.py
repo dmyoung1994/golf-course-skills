@@ -4,6 +4,7 @@ Everything is in the site frame: metres from the origin in site.json, x east, z 
     easting = originEasting + x        northing = originNorthing - z
 Outlines are open rings of [x, z]; a feature's holes (islands) are in "inner".
 """
+import hashlib
 import json
 import math
 import re
@@ -176,6 +177,15 @@ def set_outline(feature, shape, digits=3):
 
 def route_line(hole):
     return LineString([p[:2] for p in hole['route']])
+
+
+def geometry_of(feature):
+    """What says where a feature lies: equal before and after means nobody has redrawn it."""
+    return [feature.get(k) for k in ('outline', 'inner', 'line')]
+
+
+def tree_mark(trees):
+    return hashlib.sha256(json.dumps([[t['x'], t['z'], t['heightM']] for t in trees]).encode()).hexdigest()
 
 
 def note_source(course, key, **record):

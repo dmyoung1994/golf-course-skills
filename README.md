@@ -52,6 +52,9 @@ It will not tell you what public sources cannot: bunker and water depths, specie
 turf types and fine green contours. Those fields stay empty, with the reason, until
 someone adds them with evidence.
 
+Courses get rebuilt, and surveys are years old. What changed goes in a small dated file, each entry with its
+evidence, which is laid over the traced course, so a rerun loses nothing.
+
 ## From a picture
 
 Have an image model draw the course, then hand the pictures to an agent with

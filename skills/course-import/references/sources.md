@@ -30,6 +30,23 @@ A flight may cover part of the course: `--allow-gaps` keeps it, and the next
 image in the list fills in. State tiles overlap, so the neighbouring state's
 flight may cover the rest.
 
+## Where lidar misleads, beside water
+
+- **Retaining walls.** A 1 m ground grid rounds off the edge behind a wall, so the lawn slopes
+  into the water where it should stand level to the cap. Read the height 3.5 to 5.5 m back from
+  the edge, and when you load the ground hold the last 5 m of turf at that height, down to the
+  wall. Only where a photograph shows a wall: a grass bank does slope.
+- **Tides.** The ground under tidal water is the water's surface at the hour of the flight, not
+  the bed, and `surfaceM` is that level too. Choose one level (mean tide, from the nearest tide
+  gauge, in the same vertical datum), write it in the notes, and treat low ground joined to the sea
+  below it as water. Keep narrow marsh creeks. The bed is unknown.
+
+## Houses the map lacks
+
+OpenStreetMap often has the clubhouse and not the homes along the fairways. Machine-drawn sets
+fill in: Microsoft's building footprints cover much of the world under the ODbL. Check the licence
+of the copy you take, then `add-buildings.py --footprints FILE --footprints-source ... --footprints-licence ...`.
+
 ## Elsewhere
 
 OpenStreetMap covers the world, so steps 1 and 3 work anywhere the course is

@@ -80,8 +80,13 @@ python find-trees.py --work WORK --still-standing NEWEST,OTHER
 Read `review/trees-NAME.png`: red circles should sit on bare ground, green on
 canopy. Pale trees circled red? Raise `--canopy-below` by 10 from the value it printed until
 most turn green; stop, or step back, when circles on bare turf turn green too. Tall crowns
-lean a few metres off their circles in a photograph. Each tree is judged by the first image
-that covers it. Take out single trees you can see are gone with `--drop=X,Z`, repeated.
+lean a few metres off their circles. Take out single trees you can see are gone with `--drop=X,Z`,
+repeated. Woods full of holes between the crowns: `--fill-canopy` adds trees marked as inferred.
+Houses missing from the map: `add-buildings.py --footprints` ([sources](references/sources.md)).
+
+**Rebuilt since those surveys?** List each change in `WORK/changes.json`, dated, with its evidence, seen or
+judged, and lay it over the trace: `python apply-changes.py --work WORK` (`--help` has the
+format). Never trace a photograph taken during the works.
 
 **8. Ground beds under the trees**, only if photographs show them (pine straw,
 bark, leaf litter): `python add-forest-floor.py --work WORK --cover "pine straw"`
@@ -95,8 +100,8 @@ For the clubhouse, and any building players would recognise, use the
 **10. Distant land** for the horizon, if wanted: `python get-surroundings.py --work WORK`
 
 **11. Check.** `python check-course.py --work WORK --card card.json`
-Fix every error, and look into the open questions; close the ones you can in `settled.json`
-(`check-course.py --help`). Then go round the course with
+Fix every error, and look into the open questions, each kind by one rule; close the ones you can in
+`settled.json` (`check-course.py --help`). Then go round the course with
 `python draw-course.py --work WORK --holes --trees` (six to a sheet; `--hole N` for one) and the list in
 [review](references/review.md).
 
@@ -105,9 +110,17 @@ engine with square terrains add `--raw 2049`, which also prints the import setti
 The files and every field: [course format](references/course-format.md).
 
 To correct something, rerun its step: each one starts from the mapped original,
-so nothing degrades. After a change to the trees rerun step 8, after step 6 rerun
-step 9, and always finish with 11 and 12. After `build-course.py --rebuild`, run
-everything from step 4 again.
+so nothing degrades. After steps 4 to 7 rerun `apply-changes.py` if there is a `changes.json`; after a
+change to the trees rerun step 8, after step 6 rerun step 9, and always finish with 11 and 12. After
+`build-course.py --rebuild`, run everything from step 4 again.
+
+## Working cheaply
+
+- One fresh helper per stage, if you can. Files are the hand-over: give it the folder and the step.
+- Run `check-course.py` before looking at any picture.
+- Contact sheets first; full size only for what they leave open.
+- Collect all corrections, then rerun each step once.
+- Look at a photograph once, and write down what it shows, with link and date.
 
 ## Rules
 

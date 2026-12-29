@@ -37,6 +37,10 @@ the map. A pink bunker close to a blue one with no sand usually means it was mov
 | Red is a fragment | shaded in that photograph: add another date to `--images` |
 | Every trace slightly too big or small | set the brightness, `--sand NAME=VALUE` |
 | Islands of grass missing | below 3 m2, or the photograph is too coarse |
+| "joined across shade" in the status | the edge inside the shadow is the map's: check it, or `--use` a date with the sun elsewhere |
+| One floor of sand in two pieces, a tree between | `join` in `changes.json` (`apply-changes.py`) |
+| A bunker outline round a whole grove | waste sand: broad, shallow, no lip, trees in it. Say so in `details.json` (`"kind": "waste"`), and do not count it with the bunkers |
+| Pink, long and even in width | a sand or shell path, not a bunker |
 
 ## Trees (`review/trees-NAME.png`)
 
@@ -49,4 +53,8 @@ the map. A pink bunker close to a blue one with no sand usually means it was mov
   after a known storm or clearance.
 - Trees planted since the lidar are missing. List any that matter in the notes.
 - Positions are the highest point of the crown, within about 2-3 m of the trunk.
-- Touching crowns can merge in dense woodland, so counts there run low.
+- Touching crowns merge in dense woodland: at 5 m apart about half the trees are found, and
+  the wood looks open from above. `--fill-canopy` closes it. Those trees have a `status`: their
+  height is measured, the single tree is not. Never quote them in a tree count.
+- Two dates tell evergreen from broadleaf: a crown green in the leaf-on photograph and bare in the
+  leaf-off one drops its leaves. Fair for a stand, a guess for one tree; record it as inferred.

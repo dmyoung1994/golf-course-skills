@@ -1,7 +1,7 @@
 """Step 7: every tree the lidar measured: position, height and crown width.
 
   find-trees.py --work WORK [--still-standing NAME[,NAME]] [--canopy-below 118] [--min-height-m 3]
-                [--drop=X,Z]...
+                [--drop=X,Z]... [--fill-canopy]
 
 Builds a canopy height model above the same cloud's ground, finds tree tops, and grows each
 crown. Roofs and cells inside building footprints are masked. Crowns centred on a green or a
@@ -11,6 +11,9 @@ Lidar is years old. --still-standing names a newer aerial: a crown with no canop
 dropped. Give several to cover the whole course: each crown is judged by the first that
 shows it. The brightness that separates canopy from turf is found from the course itself;
 check WORK/review/trees-NAME.png (kept green, dropped red) and set --canopy-below if it is wrong.
+In close-set woods one crown stands for several trees, and holes show between the crowns.
+--fill-canopy puts more trees where the lidar has canopy that no crown reaches: the height is
+measured there, the single tree is not, and its "status" says inferred.
 --drop takes out single trees you have seen are gone, by position (their numbers change between runs).
 Species cannot be read from lidar. "shape" is conical (pine, fir, cypress) or rounded, from the
 crown's profile, and nothing more.
@@ -23,6 +26,7 @@ import numpy as np
 import rasterio
 from scipy import ndimage
 from shapely import contains_xy
+from shapely.geometry import LineString
 from shapely.ops import unary_union
 
 from course_lib import Terrain, Work, note_source, polygon_of, read
@@ -33,6 +37,7 @@ ap.add_argument('--work', required=True)
 ap.add_argument('--still-standing', metavar='IMAGE[,IMAGE]')
 ap.add_argument('--canopy-below', type=float)
 ap.add_argument('--drop', action='append', default=[], metavar='X,Z', help='Repeat it for more; keep the = sign, as positions can be negative')
+ap.add_argument('--fill-canopy', action='store_true', help='Add inferred trees where measured canopy lies outside every crown')
 ap.add_argument('--min-height-m', type=float, default=3)
 ap.add_argument('--min-radius-m', type=float, default=1.2)
 ap.add_argument('--tee-clearance-m', type=float, default=3.5, help='Crown positions are good to about this, so a trunk nearer a tee is a mistake')
@@ -147,6 +152,23 @@ for k in range(count):
     profile = float(np.median(ring) / height) if ring.size else None
     trees.append({'x': x, 'z': z, 'heightM': round(height, 1), 'crownRadiusM': round(radius, 2),
                   'shape': 'unknown' if profile is None else 'conical' if profile < .72 else 'rounded'})
+if a.fill_canopy:                                         # widest gap first, so few trees close them
+    wet = unary_union([polygon_of(f) for f in F['water']] + [LineString(f['line']).buffer(f['widthM'] / 2) for k in ('cartPaths', 'roads') for f in F[k]])
+    open_ = cv2.morphologyEx((canopy >= max(5, a.min_height_m)).astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    disc = lambda x, z, r: cv2.circle(open_, (int((x - min_x) / CELL), int((z - min_z) / CELL)), max(1, round(r / CELL)), 0, -1)
+    for t in trees:
+        disc(t['x'], t['z'], .92 * t['crownRadiusM'])
+    gap = cv2.distanceTransform(cv2.copyMakeBorder(open_, 1, 1, 1, 1, cv2.BORDER_CONSTANT, value=0), cv2.DIST_L2, 5)[1:-1, 1:-1] * CELL
+    r, c = np.nonzero((gap >= 1.5) & (gap == cv2.dilate(gap, np.ones((5, 5), np.uint8))))
+    x, z = np.round(min_x + (c + .5) * CELL, 2), np.round(min_z + (r + .5) * CELL, 2)
+    free = ~(contains_xy(no_trunk, x, z) | contains_xy(tees, x, z) | contains_xy(wet, x, z))
+    for k in np.argsort(-gap[r, c], kind='stable'):
+        if free[k] and open_[r[k], c[k]]:
+            radius = float(np.clip(1.3 * gap[r[k], c[k]], 2.4, 4.5))
+            near_top = canopy[max(0, r[k] - 3):r[k] + 4, max(0, c[k] - 3):c[k] + 4]
+            trees.append({'x': float(x[k]), 'z': float(z[k]), 'heightM': round(float(np.percentile(near_top, 80)), 1), 'crownRadiusM': round(radius, 2), 'shape': 'unknown',
+                          'status': 'inferred: fills measured canopy; only the height is measured'})
+            disc(x[k], z[k], .92 * radius)
 E0, N0 = course['frame']['originEasting'], course['frame']['originNorthing']
 X, Z = np.array([t['x'] for t in trees]), np.array([t['z'] for t in trees])
 verdict = np.zeros(len(trees), int)                       # 0 not seen, 1 standing, -1 gone
@@ -220,5 +242,7 @@ note_source(course, 'trees', what='tree positions, heights and crown widths', so
 work.save(course)
 H = [t['heightM'] for t in trees]
 print(f"{len(trees)} trees, {sum(t['inBounds'] for t in trees)} inside the course bounds; height median {np.median(H):.0f} m, tallest {max(H):.0f} m; dropped {dropped}")
+if a.fill_canopy:
+    print(f"{sum('status' in t for t in trees)} of them are inferred: canopy is there, the single tree is not known")
 if not a.still_standing:
     print('NOT checked against a newer aerial: felled trees may still be here (--still-standing NAME)')

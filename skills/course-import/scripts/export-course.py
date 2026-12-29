@@ -174,6 +174,12 @@ for item in [*(f for k in (*AREAS, *LINES) for f in F[k]), *c['buildings'], *c['
     facts += [(f"{'hole ' + str(item['number']) if 'number' in item else item['id']} {k}", f'{item[k]} ({n["confidence"]})', n['evidence']) for k, n in item.get('details', {}).items()]
 if facts:
     lines += ['', '## From photographs and club sources', '', '| What | Value | Evidence |', '|---|---|---|'] + [f'| {x} | {y} | {z} |' for x, y, z in facts]
+if c.get('changes'):
+    lines += ['', '## Changed since the surveys', '', '| What | Date | Evidence | Confidence |', '|---|---|---|---|']
+    lines += [f"| {q['do']} {q.get('id') or q.get('kind') or 'hole ' + str(q.get('hole'))} | {q['date']} | {q['evidence']} | {q['confidence']}{', good to ' + str(q['goodToM']) + ' m' if 'goodToM' in q else ''} |" for q in c['changes']]
+guessed = sum(str(t.get('status', '')).startswith('inferred') for t in c['trees'])
+if guessed:
+    lines += ['', f'{guessed} of {len(c["trees"])} trees fill canopy the lidar measured but could not tell apart. Their height is measured, the single tree is not.']
 if any('ODbL' in text(x.get('licence')) or 'OpenStreetMap' in text(x['source']) for x in c['sources'].values()):
     lines += ['', 'Map-derived outlines are (c) OpenStreetMap contributors, under the Open Database Licence (ODbL) 1.0:', 'credit them, and share databases made from this one under the same licence.']
 if clean.get('openQuestions'):

@@ -287,6 +287,7 @@ note_source(course, 'map', what='boundary, hole routes, pars and the outlines of
 note_source(course, 'elevation', what='bare-earth ground heights', source=src['label'], url=src['location'], date=src['collected'], licence=src['license'])
 if work.course_file.exists():
     work.course_file.replace(work.dir / 'course.previous.json')
+    (work.dir / 'before-changes.json').unlink(missing_ok=True)
 work.save(course)
 print(f"{len(holes)} holes, par {course['par']}, {course['lengthM']:.0f} m ({course['lengthM'] / .9144:.0f} yd)")
 print('  ' + ', '.join(f'{k} {len(v)}' for k, v in feats.items() if v))
