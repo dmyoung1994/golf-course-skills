@@ -84,6 +84,7 @@ lean a few metres off their circles. Take out single trees you can see are gone 
 repeated. Woods full of holes between the crowns: `--fill-canopy` adds trees marked as inferred.
 Houses missing from the map: `add-buildings.py --footprints` ([sources](references/sources.md)).
 
+**Younger than its surveys?** Read [that part](references/sources.md#a-course-younger-than-its-surveys) before using their ground.
 **Rebuilt since those surveys?** List each change in `WORK/changes.json`, dated, with its evidence, seen or
 judged, and lay it over the trace: `python apply-changes.py --work WORK` (`--help` has the
 format). Never trace a photograph taken during the works.

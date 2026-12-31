@@ -34,6 +34,7 @@ the map. A pink bunker close to a blue one with no sand usually means it was mov
 | Yellow bites in where a tree or shadow lies | `--keep-mapped ID` |
 | Red follows the sand well, blue does not | the map is out of date; try `--min-overlap 0.7`, then check the others again |
 | `check-course.py` says the newest photograph has no sand | look at it: filled in (`build-course.py --skip-features ID`) or shaded (leave it) |
+| Less than about 70 % of the outline is still sand in the newest photograph | made smaller since: `reshape` in `changes.json`, and note that the survey's hollow is still in the ground |
 | Red is a fragment | shaded in that photograph: add another date to `--images` |
 | Every trace slightly too big or small | set the brightness, `--sand NAME=VALUE` |
 | Islands of grass missing | below 3 m2, or the photograph is too coarse |

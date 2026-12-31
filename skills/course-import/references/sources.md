@@ -9,7 +9,8 @@ elevation, USGS 3DEP lidar.
   course, and the newest lidar that does. Tree heights are measured above the
   lidar's own ground, so an older cloud does no harm; note both dates. `--list` shows what covers the course. A catalogue box can cover a course
   its survey misses; `get-lidar.py` uses the true footprint and stops if there are
-  no ground returns.
+  no ground returns. Take the next older survey then. An elevation model can be empty in the same way:
+  look at the ground under the holes, not at the tile's name.
 - **Flight dates** are in the survey's metadata page, not its name (which carries
   the project year) and not the publication date. Look them up and pass them as
   `--collected`; they decide what you can trust.
@@ -41,11 +42,44 @@ flight may cover the rest.
   gauge, in the same vertical datum), write it in the notes, and treat low ground joined to the sea
   below it as water. Keep narrow marsh creeks. The bed is unknown.
 
-## Houses the map lacks
+## Cliffs and rock
+
+- **Read faces from all points.** The class "ground" (2) leaves out most of a steep face, so the ground grid
+  rounds the edge. For the place, height and lean of a cliff use every point except noise (7 and 18).
+- **A height map cannot hold an upright face.** Give a cliff that matters a mesh of its own, and lower the
+  ground beneath it. Say in the notes that overhangs, cracks and thin layers are judged.
+- Measure edge to drop and the depth of the fall. Descriptions get the side wrong; the survey does not.
+
+## Dry country
+
+- **Living turf ends before the mapped rough does.** Infrared minus red in the newest aerial tells it from sage
+  and sand. Straw-coloured grass is grass without life, not sand: decide which state of the course you draw.
+- A gap in a mapped fairway may be a rock or a clump of shrubs. Raw sand with shrubs that crosses a hole is waste
+  (`"kind": "waste"`), not a bunker.
+- Compare the number of tee pads with the card: pads are sometimes tagged as fairway.
+
+## A course younger than its surveys
+
+Compare the flight date with the year the course was built. Ground flown before that is **wrong** under the
+holes, not merely old, and nothing in the files says so.
+
+- Look for a newer flight in the 3DEP index, The National Map, OpenTopography and the state's own list.
+- Outside the turf and the building site the old ground still holds. An aerial from the time of building shows
+  what was moved.
+- Do not export the old ground under the holes as measured. If heights are needed there, fit a smooth surface to the
+  untouched land just outside the turf, and mark it as inferred. Contours of greens and depths of bunkers stay unknown.
+- Outlines can still be traced from an open aerial taken after the opening.
+
 
 OpenStreetMap often has the clubhouse and not the homes along the fairways. Machine-drawn sets
 fill in: Microsoft's building footprints cover much of the world under the ODbL. Check the licence
 of the copy you take, then `add-buildings.py --footprints FILE --footprints-source ... --footprints-licence ...`.
+
+## Open to look at is not open to use
+
+State and county aerials at 15 cm, assessors' photographs and engineers' plans in council papers can often be read by
+anyone and still not be licensed for tracing. Find the licence before opening them; if there is none, link the page and trace
+from the open aerial.
 
 ## Elsewhere
 
